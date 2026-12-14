@@ -1,11 +1,11 @@
 import argparse
 import asyncio
+import hashlib
 import json
 import time
 import uuid
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from pathlib import Path
 from xml.etree.ElementTree import ParseError
 
 import httpx
@@ -104,7 +104,7 @@ def retry_delay(exc, failures):
     return (300, 900, 3600)[min(failures, 2)]
 
 
-async def collect(client, s, force=False, replay=None):
+async def collect(client, s, force=False):
     state = await claim(s, force)
     if not state:
         return
@@ -114,23 +114,21 @@ async def collect(client, s, force=False, replay=None):
     delay = 3600
     response = {}
     try:
-        if replay:
-            data = (Path(replay) / (s + ".xml")).read_bytes()
-        else:
-            headers = {
-                k: v
-                for k, v in [
-                    ("If-None-Match", state.etag),
-                    ("If-Modified-Since", state.modified),
-                ]
-                if v and not force
-            }
-            data, response = await download(client, FEEDS[s][1], headers)
-            if data:
-                folder = ROOT / "evidence" / "feeds" / s
-                folder.mkdir(parents=True, exist_ok=True)
-                (folder / (state.lease + ".xml")).write_bytes(data)
-                stats["snapshot"] = state.lease
+        headers = {
+            k: v
+            for k, v in [
+                ("If-None-Match", state.etag),
+                ("If-Modified-Since", state.modified),
+            ]
+            if v and not force
+        }
+        data, response = await download(client, FEEDS[s][1], headers)
+        if data:
+            folder = ROOT / "evidence" / "feeds" / s
+            folder.mkdir(parents=True, exist_ok=True)
+            digest = hashlib.sha256(data).hexdigest()
+            (folder / (digest + ".xml")).write_bytes(data)
+            stats["snapshot"] = digest
         if data is None:
             outcome = "unchanged"
         else:
@@ -183,12 +181,12 @@ async def collect(client, s, force=False, replay=None):
     )
 
 
-async def cycle(force=False, replay=None):
+async def cycle(force=False):
     async with httpx.AsyncClient(
         timeout=25, limits=httpx.Limits(max_connections=3)
     ) as client:
         results = await asyncio.gather(
-            *(collect(client, s, force, replay) for s in FEEDS), return_exceptions=True
+            *(collect(client, s, force) for s in FEEDS), return_exceptions=True
         )
         for result in results:
             if isinstance(result, BaseException):
@@ -198,11 +196,10 @@ async def cycle(force=False, replay=None):
 async def main():
     flags = argparse.ArgumentParser()
     flags.add_argument("--once", action="store_true")
-    flags.add_argument("--replay", type=Path)
     args = flags.parse_args()
     await init()
-    if args.once or args.replay:
-        await cycle(True, args.replay)
+    if args.once:
+        await cycle(True)
     else:
         scheduler = AsyncIOScheduler()
         scheduler.add_job(

@@ -18,7 +18,7 @@
 <article><div class="line"><span class="tag {{r.source}}">{{feeds[r.source][0]}}</span>
 <small>{% if user.is_admin %}#{{r.article_id}}　{% endif %}{% if view=='review' %}<label><input type="checkbox" name="revisions" value="{{r.id}}"> 选中</label>{% else %}{{local(r.display_time).strftime('%m 月 %d 日　%H:%M')}}{{' · 发现' if not r.published}}{% endif %}</small></div>
 <h2><a target="_blank" rel="noopener noreferrer" href="{{r.original_url}}">{{r.title}}</a></h2>
-{% if r.excerpt %}<p>{{r.excerpt}}</p>{% endif %}
+{% if r.excerpt %}<p>{{r.excerpt.split(' The post ')[0] if r.source=='github' else r.excerpt}}</p>{% endif %}
 <a class="link" style="display:inline-block;margin-top:9px;font-size:13px" target="_blank" rel="noopener noreferrer" href="{{r.original_url}}">查看原文 ↗</a></article>
 {% else %}<article>暂无{{'待审稿件' if view=='review' else '已发布动态'}}</article>{% endfor %}</div>
 {% if next_id %}<a class="more box" href="/?before={{next_id}}&source={{source}}">下一页 →</a>{% endif %}

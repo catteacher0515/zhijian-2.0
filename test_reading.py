@@ -1,0 +1,144 @@
+import asyncio
+import uuid
+from pathlib import Path
+
+import httpx
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from zhijian import db, web, worker
+from zhijian.editor import publish
+from zhijian.feeds import canonical, download, parse
+
+
+def test_canonical():
+    assert (
+        canonical("https://example.org/v/?utm_source=a&lang=zh#fragment")
+        == "https://example.org/v?lang=zh"
+    )
+    assert canonical("https://example.org/v?edition=1") != canonical(
+        "https://example.org/v?edition=2"
+    )
+    with pytest.raises(ValueError):
+        canonical("javascript:alert(1)")
+
+
+def test_retry():
+    attempts = []
+
+    def request(req):
+        attempts.append(req)
+        return httpx.Response(503 if len(attempts) == 1 else 200, content=b"feed")
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(request)) as client:
+            data, _ = await download(client, "https://example.org/", {})
+            assert data == b"feed" and len(attempts) == 2
+
+    asyncio.run(run())
+
+
+def test_postgres(monkeypatch, tmp_path):
+    monkeypatch.setattr(worker, "ROOT", tmp_path)
+
+    async def run():
+        root = db.engine
+        schema = "test_" + uuid.uuid4().hex
+        async with root.begin() as c:
+            await c.execute(text(f"CREATE SCHEMA {schema}"))
+        isolated = create_async_engine(
+            root.url, connect_args={"server_settings": {"search_path": schema}}
+        )
+        try:
+            for module in (db, web, worker):
+                monkeypatch.setattr(module, "engine", isolated)
+            await db.init()
+            await check(isolated, monkeypatch)
+        finally:
+            await isolated.dispose()
+            async with root.begin() as c:
+                await c.execute(text(f"DROP SCHEMA {schema} CASCADE"))
+            await root.dispose()
+
+    asyncio.run(run())
+
+
+async def check(engine, monkeypatch):
+    xml = b'<rss version="2.0"><channel><item><title>First</title><link>https://blog.github.com/a</link></item></channel></rss>'
+    sample = Path("evidence/first/github.xml")
+    rows, _ = parse(sample.read_bytes() if sample.exists() else xml, "github", False)
+    async with engine.begin() as c:
+        await c.execute(text("INSERT INTO sources(code) VALUES('github')"))
+
+    async def write():
+        async with engine.begin() as c:
+            return await worker.ingest(c, "github", rows, True)
+
+    with pytest.raises(RuntimeError):
+        async with engine.begin() as c:
+            await worker.ingest(c, "github", rows, True)
+            raise RuntimeError("interrupted before commit")
+    async with engine.connect() as c:
+        assert not await c.scalar(text("SELECT count(*) FROM articles"))
+    res = await asyncio.gather(write(), write())
+    print("concurrent", res)
+    assert sorted(x["created"] for x in res) == [0, len(rows)]
+    assert (await write()) == {"created": 0, "revised": 0}
+    async with engine.begin() as c:
+        ids = (await c.execute(text("SELECT id FROM revisions"))).scalars().all()
+        assert len(ids) == len(rows)
+        assert await publish(c, ids, "admin") == len(rows)
+        assert await publish(c, ids, "admin") == 0
+        changed = [dict(rows[0], title="Corrected version", hash="v2")]
+        assert (await worker.ingest(c, "github", changed, False))["revised"] == 1
+        public, _ = await web.page_data(c, "feed", "", 0, None)
+        assert len(public) == len(rows) and "Corrected version" not in {
+            a.title for a in public
+        }
+
+    async def broken(req):
+        return httpx.Response(200, content=b"<rss>")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(broken)) as client:
+        await worker.collect(client, "github", True)
+    async with engine.connect() as c:
+        assert (
+            await c.scalar(text("SELECT failures FROM sources WHERE code='github'"))
+            == 1
+        )
+        assert not await c.scalar(
+            text("SELECT last_ok FROM sources WHERE code='github'")
+        )
+    base = "http://127.0.0.1:8788"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=web.app),
+        base_url=base,
+        headers={"Origin": base},
+    ) as reader:
+        form = {
+            "name": "local",
+            "password": uuid.uuid4().hex,
+            "mode": "register",
+            "is_admin": "true",
+        }
+        assert (await reader.post("/account", data=form)).status_code == 303
+        assert (
+            await reader.post("/admin/publish", data={"revisions": ids})
+        ).status_code == 403
+
+        async def offline(*args, **kwargs):
+            raise AssertionError("outbound HTTP on reading path")
+
+        monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", offline)
+        page = await reader.get("/")
+        assert page.status_code == 200 and rows[0]["title"] in page.text
+        async with engine.begin() as c:
+            await c.execute(text("UPDATE users SET is_admin=true WHERE name='local'"))
+        assert "Corrected version" in (await reader.get("/?view=review")).text
+        async with engine.connect() as c:
+            rid = await c.scalar(text("SELECT max(id) FROM revisions"))
+        assert (
+            await reader.post("/admin/publish", data={"revisions": rid})
+        ).status_code == 303
+        assert "Corrected version" in (await reader.get("/")).text
