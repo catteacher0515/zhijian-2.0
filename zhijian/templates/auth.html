@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block body %}
+<main><div class="box auth">{{ logo() }}
+<h1>读今天的技术动态</h1><p class="meta">集中阅读 OpenAI、GitHub 和 Hugging Face 的一手更新。保留原题，直接打开原文。</p>
+<form action="/account" method="post" class="stack">
+<label>用户名<input name="name" required minlength="2" maxlength="32" autocomplete="username" placeholder="至少 2 个字符"></label>
+<label>密码<input name="password" type="password" required minlength="8" maxlength="128" placeholder="至少 8 个字符"></label>
+{% if msg %}<p role="alert" style="color:#ab3422">{{msg}}</p>{% endif %}
+<button class="primary" name="mode" value="login">登录</button>
+<button name="mode" value="register">免费注册并进入</button>
+<small>本机独立账号，首次使用请填写用户名和新密码。</small></form></div></main>
+{% endblock %}

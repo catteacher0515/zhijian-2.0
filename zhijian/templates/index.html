@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% block body %}
+{% set tabs={'feed':'全部动态','daily':'每日精选','events':'事件进展'} %}
+{% if user.is_admin %}{% set _=tabs.update(review='待审稿件') %}{% endif %}
+<header><div class="bar">{{logo()}}<nav>{% for k,v in tabs.items() %}<a class="{{'on' if k==view}}" href="/?view={{k}}">{{v}}</a>{% endfor %}</nav>
+<form class="line" action="/logout" method="post"><small class="desk">{{user.name}}</small><button class="quiet">退出</button></form></div></header>
+<main><div class="line"><h1>{{tabs[view]}}</h1>
+{% if view=='daily' %}<form><input type="hidden" name="view" value="daily"><select name="day" onchange="this.form.submit()">{% for d in days %}<option {{'selected' if day==d}}>{{d}}</option>{% endfor %}</select></form>
+{% elif view=='feed' %}<small>按时间排列 · 东八区</small>{% endif %}</div>
+<div class="layout"><section>
+{% if view=='review' %}
+<details class="box panel" style="margin-bottom:20px"><summary>整理事件与精选</summary>
+<form method="post" class="stack" action="/admin/facts">
+<input required name="articles" placeholder="已发布文章编号，用逗号分隔"><input name="event" required placeholder="事件名称，相同名称归为同一事件">
+<input name="headline" required placeholder="这次发生了什么"><input required name="reason" placeholder="为什么值得读">
+<label>精选日期 · 留空仅展示事件<input type="date" name="day"></label><small>使用相同事件名和进展标题会替换该进展的原文与理由。</small><button>保存进展</button></form></details>
+<form action="/admin/publish" method="post">{% endif %}
+{% if view in ('feed','review') %}<div class="box">{% for r in rows %}
+<article><div class="line"><span class="tag {{r.source}}">{{feeds[r.source][0]}}</span>
+<small>{% if user.is_admin %}#{{r.article_id}}　{% endif %}{% if view=='review' %}<label><input type="checkbox" name="revisions" value="{{r.id}}"> 选中</label>{% else %}{{local(r.display_time).strftime('%m 月 %d 日　%H:%M')}}{{' · 发现' if not r.published}}{% endif %}</small></div>
+<h2><a target="_blank" rel="noopener noreferrer" href="{{r.original_url}}">{{r.title}}</a></h2>
+{% if r.excerpt %}<p>{{r.excerpt}}</p>{% endif %}
+<a class="link" style="display:inline-block;margin-top:9px;font-size:13px" target="_blank" rel="noopener noreferrer" href="{{r.original_url}}">查看原文 ↗</a></article>
+{% else %}<article>暂无{{'待审稿件' if view=='review' else '已发布动态'}}</article>{% endfor %}</div>
+{% if next_id %}<a class="more box" href="/?before={{next_id}}&source={{source}}">下一页 →</a>{% endif %}
+{% if view=='review' %}{% if rows %}<button class="more primary">发布选中稿件</button>{% endif %}</form>{% endif %}
+{% else %}
+{% for r in rows %}{% if loop.changed(r.event) %}<h3 class="event">{{r.event}}</h3>{% endif %}
+<article class="box" style="margin-bottom:10px"><small>{{local(r.display_time).strftime('%Y 年 %m 月 %d 日')}} · {{r.links|length}} 篇原文</small><h2>{{r.headline}}</h2>
+<p>{{r.reason}}</p>{% for l in r.links %}<a class="link" style="display:block;margin-top:12px" target="_blank" rel="noopener noreferrer" href="{{l.url}}">{{feeds[l.source][0]}} · {{l.title}} ↗</a>{% endfor %}</article>
+{% else %}<p>暂时没有内容，<a class="link" href="/">阅读全部动态</a></p>{% endfor %}
+{% endif %}</section>
+<aside class="box panel"><b class="desk">浏览信源</b><a href="/" class="line {{'on' if view=='feed' and not source}}">全部来源 <span class="num">{{sources|sum(attribute='total')}}</span></a>
+{% for s in sources %}<a href="/?source={{s.code}}" class="line {{'on' if s.code==source}}"><span class="tag {{s.code}}">{{feeds[s.code][0]}}</span><span class="num">{{s.total}}</span></a>{% endfor %}
+<div class="desk"><hr><b>最近采集成功</b>{% for s in sources %}<div class="line meta" style="margin-top:10px"><span>{{feeds[s.code][0].split()[0]}}</span>{{local(s.last_ok).strftime('%m-%d %H:%M') if s.last_ok else '暂无'}}{{' · 待重试' if s.error}}</div>{% endfor %}
+<hr><p class="meta">动态保留信源原题与可用摘录。点标题前往发布方网站。</p></div></aside></div></main>
+{% endblock %}

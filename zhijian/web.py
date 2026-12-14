@@ -1,0 +1,269 @@
+import asyncio
+import os
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi.responses import RedirectResponse, Response
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import text
+from starlette.middleware.sessions import SessionMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from .db import ROOT, engine
+from .editor import add_fact, publish
+from .feeds import FEEDS
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=os.environ["SESSION_KEY"],
+    session_cookie="zj2",
+    same_site="strict",
+)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+templates = Jinja2Templates(directory=ROOT / "zhijian/templates")
+tz = ZoneInfo("Asia/Taipei")
+ph = PasswordHasher()
+templates.env.globals.update(feeds=FEEDS, local=lambda t: t.astimezone(tz))
+
+
+def go(url="/"):
+    return RedirectResponse(url, 303)
+
+
+@app.middleware("http")
+async def protect(request: Request, call_next):
+    if request.method == "POST" and request.headers.get("origin") != str(
+        request.base_url
+    ).rstrip("/"):
+        return Response(status_code=403)
+    response = await call_next(request)
+    response.headers.update(
+        {
+            "Cache-Control": "no-store",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "same-origin",
+        }
+    )
+    return response
+
+
+async def current(request: Request):
+    if not request.session.get("id"):
+        return None
+    async with engine.connect() as c:
+        return (
+            await c.execute(
+                text("SELECT name,is_admin FROM users WHERE id=:id"),
+                {"id": request.session["id"]},
+            )
+        ).first()
+
+
+async def admin(user=Depends(current)):
+    if not user:
+        raise HTTPException(401)
+    if not user.is_admin:
+        raise HTTPException(403)
+    return user.name
+
+
+def auth_page(request, msg=""):
+    return templates.TemplateResponse(
+        request=request, name="auth.html", context={"msg": msg}
+    )
+
+
+@app.post("/account")
+async def account(
+    request: Request,
+    name: str = Form(min_length=2, max_length=32),
+    password: str = Form(min_length=8, max_length=128),
+    mode: str = Form(),
+):
+    name = name.strip().lower()
+    if len(name) < 2:
+        return auth_page(request, "用户名至少两个字符")
+    if mode == "register":
+        hashed = await asyncio.to_thread(ph.hash, password)
+        async with engine.begin() as c:
+            uid = await c.scalar(
+                text(
+                    "INSERT INTO users(name,password_hash) VALUES(:n,:p) ON CONFLICT DO NOTHING RETURNING id"
+                ),
+                {"n": name, "p": hashed},
+            )
+        if not uid:
+            return auth_page(request, "用户名已存在，请登录或换一个名字")
+    else:
+        async with engine.connect() as c:
+            row = (
+                await c.execute(
+                    text("SELECT id,password_hash FROM users WHERE name=:n"),
+                    {"n": name},
+                )
+            ).first()
+        try:
+            if not row or not await asyncio.to_thread(
+                ph.verify, row.password_hash, password
+            ):
+                raise VerifyMismatchError()
+        except VerifyMismatchError:
+            return auth_page(request, "用户名或密码不正确")
+        uid = row.id
+    request.session.clear()
+    request.session["id"] = uid
+    return go()
+
+
+@app.post("/logout")
+async def logout(request: Request):
+    request.session.clear()
+    return go()
+
+
+@app.post("/admin/publish")
+async def approve(revisions: list[int] = Form(), actor=Depends(admin)):
+    async with engine.begin() as c:
+        await publish(c, revisions, actor)
+    return go("/?view=review")
+
+
+@app.post("/admin/facts")
+async def fact(
+    event: str = Form(max_length=120),
+    headline: str = Form(max_length=200),
+    reason: str = Form(max_length=600),
+    articles: str = Form(max_length=120),
+    day: date | None = Form(None),
+    actor=Depends(admin),
+):
+    try:
+        ids = [int(i) for i in articles.replace("，", ",").split(",")]
+    except ValueError:
+        raise HTTPException(422, "请用逗号分隔文章编号")
+    async with engine.begin() as c:
+        await add_fact(c, actor, event, headline, reason, ids, day)
+    return go("/?view=events")
+
+
+async def page_data(c, view, source, before, day):
+    rows = []
+    next_id = None
+    if view == "feed":
+        conditions = []
+        if source:
+            conditions.append("a.source=:s")
+        if before:
+            conditions.append(
+                "(p.display_time,p.article_id)<(SELECT display_time,article_id FROM publications WHERE article_id=:before)"
+            )
+        where = " WHERE " + " AND ".join(conditions) if conditions else ""
+        rows = (
+            (
+                await c.execute(
+                    text(
+                        """SELECT p.article_id,a.original_url,a.source,r.title,r.excerpt,r.published,p.display_time
+          FROM publications p JOIN articles a ON a.id=p.article_id JOIN revisions r ON r.id=p.revision_id"""
+                        + where
+                        + " ORDER BY p.display_time DESC,p.article_id DESC LIMIT 16"
+                    ),
+                    {"s": source, "before": before},
+                )
+            )
+            .mappings()
+            .all()
+        )
+        if len(rows) > 15:
+            rows = rows[:15]
+            next_id = rows[-1].article_id
+    elif view in ("events", "daily"):
+        rows = (
+            (
+                await c.execute(
+                    text("""SELECT e.title event,f.id,f.headline,f.reason,f.edition,max(p.display_time) display_time,
+          json_agg(json_build_object('url',a.original_url,'title',r.title,'source',a.source)
+          ORDER BY p.display_time DESC) links
+          FROM facts f JOIN events e ON e.id=f.event_id JOIN reports l ON l.fact_id=f.id
+          JOIN publications p ON p.article_id=l.article_id JOIN articles a ON a.id=p.article_id
+          JOIN revisions r ON r.id=p.revision_id WHERE (:all OR f.edition=:day)
+          GROUP BY e.id,f.id ORDER BY max(max(p.display_time)) OVER(PARTITION BY e.id) DESC,e.id,display_time DESC"""),
+                    {"all": view == "events", "day": day},
+                )
+            )
+            .mappings()
+            .all()
+        )
+    elif view == "review":
+        rows = (
+            (
+                await c.execute(
+                    text("""SELECT a.source,a.original_url,a.id article_id,r.id,r.title,r.excerpt FROM articles a
+          JOIN LATERAL (SELECT * FROM revisions WHERE article_id=a.id ORDER BY id DESC LIMIT 1) r ON true
+          LEFT JOIN publications p ON p.article_id=a.id WHERE p.revision_id IS DISTINCT FROM r.id ORDER BY r.id DESC LIMIT 100""")
+                )
+            )
+            .mappings()
+            .all()
+        )
+    return rows, next_id
+
+
+@app.get("/")
+async def index(
+    request: Request,
+    view: str = "feed",
+    source: str = "",
+    before: int = 0,
+    day: date | None = None,
+    user=Depends(current),
+):
+    if not user:
+        return auth_page(request)
+    if view == "review" and not user.is_admin:
+        raise HTTPException(403)
+    if view not in ("events", "daily", "feed", "review") or (
+        source and source not in FEEDS
+    ):
+        raise HTTPException(404)
+    async with engine.connect() as c:
+        days = (
+            (
+                await c.execute(
+                    text(
+                        "SELECT DISTINCT edition FROM facts WHERE edition IS NOT NULL ORDER BY edition DESC LIMIT 30"
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        day = day or (days[0] if days else datetime.now(tz).date())
+        rows, next_id = await page_data(c, view, source, before, day)
+        sources = (
+            (
+                await c.execute(
+                    text("""SELECT s.code,s.last_ok,s.error,count(p.article_id) total FROM sources s
+          LEFT JOIN articles a ON a.source=s.code LEFT JOIN publications p ON p.article_id=a.id GROUP BY s.code ORDER BY s.code""")
+                )
+            )
+            .mappings()
+            .all()
+        )
+    return templates.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={
+            "user": user,
+            "rows": rows,
+            "next_id": next_id,
+            "view": view,
+            "source": source,
+            "sources": sources,
+            "day": day,
+            "days": days,
+        },
+    )
