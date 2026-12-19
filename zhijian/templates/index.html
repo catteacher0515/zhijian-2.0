@@ -1,6 +1,30 @@
 {% extends "base.html" %}{% block body %}
 {% set tabs={'feed':'全部动态','daily':'每日精选','events':'事件进展'} %}
 {% if user.is_admin %}{% set _=tabs.update(review='待审稿件') %}{% endif %}
+{% macro vote(r) %}
+<div class="votes" data-id="{{r.article_id}}" data-revision="{{r.revision_id}}">
+{% for k,v in [('worth','值得读'),('known','已知道'),('skip','不感兴趣')] %}
+<button type="button" value="{{k}}" aria-pressed="{{'true' if r.verdict==k else 'false'}}">{{v}}</button>
+{% endfor %}<small role="status">{{'已记录' if r.verdict else '仅自己可见'}}</small></div>
+{% endmacro %}
+<style>.votes{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}.votes button{font-size:13px;padding:4px 9px}.votes [aria-pressed=true]{background:#106653;color:white}.votes small{font-size:12px;margin-left:4px}</style>
+<script>
+document.addEventListener('click',async event=>{
+ const b=event.target.closest('.votes button');if(!b)return;
+ const box=b.parentNode, id=box.dataset.id, verdict=b.ariaPressed==='true'?'clear':b.value;
+ const copies=document.querySelectorAll('.votes[data-id="'+id+'"]');
+ for(const v of copies)for(const x of v.querySelectorAll('button'))x.disabled=true;
+ try{
+ const res=await fetch('/me/feedback/'+id,{method:'POST',body:new URLSearchParams({revision:box.dataset.revision,verdict})});
+ if(!res.ok)throw Error();
+ for(const v of copies){
+ for(const x of v.querySelectorAll('button'))x.setAttribute('aria-pressed',String(x.value===verdict));
+ v.querySelector('small').textContent=verdict==='clear'?'已撤销':'已记录 · 再点撤销';
+ }
+ }catch{box.querySelector('small').textContent='未保存，请刷新重试'}
+ finally{for(const v of copies)for(const x of v.querySelectorAll('button'))x.disabled=false}
+});
+</script>
 <header><div class="bar">{{logo()}}<nav>{% for k,v in tabs.items() %}<a class="{{'on' if k==view}}" href="/?view={{k}}">{{v}}</a>{% endfor %}</nav>
 <form class="line" action="/logout" method="post"><small class="desk">{{user.name}}</small><button class="quiet">退出</button></form></div></header>
 <main><div class="line"><h1>{{tabs[view]}}</h1>
@@ -19,14 +43,14 @@
 <small>{% if user.is_admin %}#{{r.article_id}}　{% endif %}{% if view=='review' %}<label><input type="checkbox" name="revisions" value="{{r.id}}"> 选中</label>{% else %}{{local(r.display_time).strftime('%m 月 %d 日　%H:%M')}}{{' · 发现' if not r.published}}{% endif %}</small></div>
 <h2><a target="_blank" rel="noopener noreferrer" href="{{r.original_url}}">{{r.title}}</a></h2>
 {% if r.excerpt %}<p>{{r.excerpt.split(' The post ')[0] if r.source=='github' else r.excerpt}}</p>{% endif %}
-<a class="link" style="display:inline-block;margin-top:9px;font-size:13px" target="_blank" rel="noopener noreferrer" href="{{r.original_url}}">查看原文 ↗</a></article>
+<a class="link" style="display:inline-block;margin-top:9px;font-size:13px" target="_blank" rel="noopener noreferrer" href="{{r.original_url}}">查看原文 ↗</a>{% if view=="feed" %}{{vote(r)}}{% endif %}</article>
 {% else %}<article>暂无{{'待审稿件' if view=='review' else '已发布动态'}}</article>{% endfor %}</div>
 {% if next_id %}<a class="more box" href="/?before={{next_id}}&source={{source}}">下一页 →</a>{% endif %}
 {% if view=='review' %}{% if rows %}<button class="more primary">发布选中稿件</button>{% endif %}</form>{% endif %}
 {% else %}
 {% for r in rows %}{% if loop.changed(r.event) %}<h3 class="event">{{r.event}}</h3>{% endif %}
 <article class="box" style="margin-bottom:10px"><small>{{local(r.display_time).strftime('%Y 年 %m 月 %d 日')}} · {{r.links|length}} 篇原文</small><h2>{{r.headline}}</h2>
-<p>{{r.reason}}</p>{% for l in r.links %}<a class="link" style="display:block;margin-top:12px" target="_blank" rel="noopener noreferrer" href="{{l.url}}">{{feeds[l.source][0]}} · {{l.title}} ↗</a>{% endfor %}</article>
+<p>{{r.reason}}</p>{% for l in r.links %}<a class="link" style="display:block;margin-top:12px" target="_blank" rel="noopener noreferrer" href="{{l.url}}">{{feeds[l.source][0]}} · {{l.title}} ↗</a>{{vote(l)}}{% endfor %}</article>
 {% else %}<p>暂时没有内容，<a class="link" href="/">阅读全部动态</a></p>{% endfor %}
 {% endif %}</section>
 <aside class="box panel"><b class="desk">浏览信源</b><a href="/" class="line {{'on' if view=='feed' and not source}}">全部来源 <span class="num">{{sources|sum(attribute='total')}}</span></a>

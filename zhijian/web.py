@@ -57,7 +57,7 @@ async def current(request: Request):
     async with engine.connect() as c:
         return (
             await c.execute(
-                text("SELECT name,is_admin FROM users WHERE id=:id"),
+                text("SELECT id,name,is_admin FROM users WHERE id=:id"),
                 {"id": request.session["id"]},
             )
         ).first()
@@ -150,7 +150,43 @@ async def fact(
     return go("/?view=events")
 
 
-async def page_data(c, view, source, before, day):
+@app.post("/me/feedback/{article_id}")
+async def feedback(
+    article_id: int,
+    revision: int = Form(),
+    verdict: str = Form(),
+    user=Depends(current),
+):
+    if not user:
+        raise HTTPException(401)
+    if verdict not in {"worth", "skip", "known", "clear"}:
+        raise HTTPException(422)
+    args = {"owner": user.id, "id": article_id, "rev": revision, "vote": verdict}
+    async with engine.begin() as c:
+        if not await c.scalar(
+            text(
+                "SELECT 1 FROM publications WHERE article_id=:id AND revision_id=:rev FOR SHARE"
+            ),
+            args,
+        ):
+            raise HTTPException(409, "请刷新后重试")
+        if verdict == "clear":
+            await c.execute(
+                text(
+                    "DELETE FROM read_feedback WHERE owner_id=:owner AND article_id=:id AND revision_id=:rev"
+                ),
+                args,
+            )
+        else:
+            await c.execute(
+                text("""INSERT INTO read_feedback(owner_id,article_id,revision_id,verdict) VALUES(:owner,:id,:rev,:vote)
+              ON CONFLICT(owner_id,article_id) DO UPDATE SET revision_id=excluded.revision_id,verdict=excluded.verdict,updated_at=now()"""),
+                args,
+            )
+    return {"verdict": verdict}
+
+
+async def page_data(c, view, source, before, day, owner=None):
     rows = []
     next_id = None
     if view == "feed":
@@ -166,12 +202,12 @@ async def page_data(c, view, source, before, day):
             (
                 await c.execute(
                     text(
-                        """SELECT p.article_id,a.original_url,a.source,r.title,r.excerpt,r.published,p.display_time
-          FROM publications p JOIN articles a ON a.id=p.article_id JOIN revisions r ON r.id=p.revision_id"""
+                        """SELECT p.article_id,p.revision_id,b.verdict,a.original_url,a.source,r.title,r.excerpt,r.published,p.display_time
+          FROM publications p JOIN articles a ON a.id=p.article_id JOIN revisions r ON r.id=p.revision_id LEFT JOIN read_feedback b ON b.revision_id=p.revision_id AND b.owner_id=:owner AND b.article_id=p.article_id"""
                         + where
                         + " ORDER BY p.display_time DESC,p.article_id DESC LIMIT 16"
                     ),
-                    {"s": source, "before": before},
+                    {"s": source, "before": before, "owner": owner},
                 )
             )
             .mappings()
@@ -185,13 +221,13 @@ async def page_data(c, view, source, before, day):
             (
                 await c.execute(
                     text("""SELECT e.title event,f.id,f.headline,f.reason,f.edition,max(p.display_time) display_time,
-          json_agg(json_build_object('url',a.original_url,'title',r.title,'source',a.source)
+          json_agg(json_build_object('article_id',a.id,'revision_id',r.id,'verdict',b.verdict,'url',a.original_url,'title',r.title,'source',a.source)
           ORDER BY p.display_time DESC) links
           FROM facts f JOIN events e ON e.id=f.event_id JOIN reports l ON l.fact_id=f.id
           JOIN publications p ON p.article_id=l.article_id JOIN articles a ON a.id=p.article_id
-          JOIN revisions r ON r.id=p.revision_id WHERE (:all OR f.edition=:day)
+          JOIN revisions r ON r.id=p.revision_id LEFT JOIN read_feedback b ON b.article_id=a.id AND b.owner_id=:owner AND b.revision_id=r.id WHERE (:all OR f.edition=:day)
           GROUP BY e.id,f.id ORDER BY max(max(p.display_time)) OVER(PARTITION BY e.id) DESC,e.id,display_time DESC"""),
-                    {"all": view == "events", "day": day},
+                    {"all": view == "events", "day": day, "owner": owner},
                 )
             )
             .mappings()
@@ -242,7 +278,7 @@ async def index(
             .all()
         )
         day = day or (days[0] if days else datetime.now(tz).date())
-        rows, next_id = await page_data(c, view, source, before, day)
+        rows, next_id = await page_data(c, view, source, before, day, user.id)
         sources = (
             (
                 await c.execute(

@@ -142,3 +142,32 @@ async def check(engine, monkeypatch):
             await reader.post("/admin/publish", data={"revisions": rid})
         ).status_code == 303
         assert "Corrected version" in (await reader.get("/")).text
+        async with engine.connect() as c:
+            aid = await c.scalar(
+                text("SELECT article_id FROM revisions WHERE id=:r"), {"r": rid}
+            )
+        path = f"/me/feedback/{aid}"
+        vote = {"revision": rid, "verdict": "worth"}
+        pressed = 'value="worth" aria-pressed="true"'
+        assert (
+            await reader.post(path, data={**vote, "revision": 0})
+        ).status_code == 409
+        for _ in range(2):
+            assert (await reader.post(path, data=vote)).status_code == 200
+        assert pressed in (await reader.get("/")).text
+        cookies = httpx.Cookies(reader.cookies)
+        reader.cookies.clear()
+        assert (await reader.post(path, data=vote)).status_code == 401
+        assert (
+            await reader.post("/account", data={**form, "name": "other"})
+        ).status_code == 303
+        assert pressed not in (await reader.get("/")).text
+        assert (
+            await reader.post(path, data={**vote, "owner_id": 1, "verdict": "skip"})
+        ).status_code == 200
+        reader.cookies = cookies
+        assert pressed in (await reader.get("/")).text
+        assert (
+            await reader.post(path, data={**vote, "verdict": "clear"})
+        ).status_code == 200
+        assert pressed not in (await reader.get("/")).text

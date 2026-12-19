@@ -193,6 +193,11 @@ async def cycle(force=False):
                 raise result
 
 
+async def poll_source(source):
+    async with httpx.AsyncClient(timeout=25) as client:
+        await collect(client, source)
+
+
 async def main():
     flags = argparse.ArgumentParser()
     flags.add_argument("--once", action="store_true")
@@ -202,14 +207,18 @@ async def main():
         await cycle(True)
     else:
         scheduler = AsyncIOScheduler()
-        scheduler.add_job(
-            cycle,
-            "interval",
-            minutes=1,
-            max_instances=1,
-            coalesce=True,
-            next_run_time=datetime.now(UTC),
-        )
+        # A slow feed must not delay the other sources' next poll.
+        for source in FEEDS:
+            scheduler.add_job(
+                poll_source,
+                "interval",
+                args=[source],
+                id=source,
+                minutes=1,
+                max_instances=1,
+                coalesce=True,
+                next_run_time=datetime.now(UTC),
+            )
         scheduler.start()
         await asyncio.Event().wait()
     await engine.dispose()

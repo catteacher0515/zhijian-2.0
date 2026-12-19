@@ -46,3 +46,12 @@ CREATE TABLE IF NOT EXISTS reports(
  primary key(fact_id,article_id)
 );
 CREATE TABLE IF NOT EXISTS initial_history(source text references sources,identity_key text,primary key(source,identity_key));
+CREATE TABLE IF NOT EXISTS read_feedback(
+ owner_id bigint references users(id),
+ article_id bigint references publications(article_id),
+ revision_id bigint NOT NULL,
+ verdict text NOT NULL CHECK(verdict IN ('worth','skip','known')),
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(owner_id,article_id),
+ FOREIGN KEY(article_id,revision_id) REFERENCES revisions(article_id,id)
+);
