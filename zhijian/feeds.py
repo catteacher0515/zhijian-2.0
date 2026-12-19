@@ -15,6 +15,7 @@ from .focus import CHANNELS, extract
 
 # Only reviewed, fixed HTTPS endpoints. No user-supplied network destinations.
 FEEDS = {
+    "hn": ("Hacker News", "https://news.ycombinator.com/"),
     "hot": ("AIHOT 精选", CHANNELS["hot"]),
     "stream": ("AIHOT 动态", CHANNELS["stream"]),
     "github": ("GitHub Changelog", "https://blog.github.com/changelog/feed/"),

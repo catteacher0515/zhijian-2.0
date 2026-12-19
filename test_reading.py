@@ -190,7 +190,7 @@ async def check(engine, monkeypatch):
         assert "拿到首单" not in (await reader.get("/")).text
         async with engine.begin() as c:
             await publish(c, [new_id], "admin")
-        for path in ["/", "/?topic=x", "/?topic=maker"]:
+        for path in ["/", "/?topic=x", "/?topic=maker", "/?topic=money"]:
             page = (await reader.get(path)).text
             assert "拿到首单" in page and "Corrected version" not in page
             assert 'href="https://x.com/test/status/123"' in page
@@ -207,7 +207,11 @@ def hot_sample(title):
 def test_topic_filter():
     for title in ["创业公司融资并推出工具", "高管离职", "今年行业报告上线"]:
         assert parse(hot_sample(title), "stream", False) == ([], 0)
-    for title, topic in [("语音助手上线", "tool"), ("短片制作教程", "play")]:
+    for title, topic in [
+        ("周末摆摊如何拿到首单", "money"),
+        ("语音助手上线", "tool"),
+        ("短片制作教程", "play"),
+    ]:
         rows, _ = parse(hot_sample(title), "hot", False)
         assert rows[0]["focus"]["topic"] == topic
         assert rows[0]["excerpt"] == "中文摘要"

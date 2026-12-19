@@ -28,9 +28,10 @@ document.addEventListener('click',async event=>{
 <header><div class="bar">{{logo()}}<nav>{% for k,v in tabs.items() %}<a class="{{'on' if k==view}}" href="/?view={{k}}">{{v}}</a>{% endfor %}</nav>
 <form class="line" action="/logout" method="post"><small class="desk">{{user.name}}</small><button class="quiet">退出</button></form></div></header>
 <main><div class="line"><h1>{{tabs[view]}}</h1>
-{% if view=='focus' %}<small>同一天优先看推特</small>{% elif view=='daily' %}<form><input type="hidden" name="view" value="daily"><select name="day" onchange="this.form.submit()">{% for d in days %}<option {{'selected' if day==d}}>{{d}}</option>{% endfor %}</select></form>
+{% if view=='focus' %}<small>{{'案例按原帖时间排列' if topic=='money' else '同一天优先看推特'}}</small>{% elif view=='daily' %}<form><input type="hidden" name="view" value="daily"><select name="day" onchange="this.form.submit()">{% for d in days %}<option {{'selected' if day==d}}>{{d}}</option>{% endfor %}</select></form>
 {% elif view=='feed' %}<small>按时间排列 · 东八区</small>{% endif %}</div>
 {% if view=='focus' %}<div class="pills"><a href="/" class="{{'on' if not topic}}">推荐</a>{% for k,v in topics.items() %}<a href="/?topic={{k}}" class="{{'on' if topic==k}}">{{v}}</a>{% endfor %}</div>{% endif %}
+{% if topic=='money' %}<p class="meta" style="margin-top:14px">不限 AI。看谁在付钱、客户从哪来、还缺哪些成本信息。金额来自作者自述，未经独立核实。</p>{% endif %}
 <div class="layout"><section>
 {% if view=='review' %}
 <details class="box panel" style="margin-bottom:20px"><summary>整理事件与精选</summary>
@@ -41,14 +42,15 @@ document.addEventListener('click',async event=>{
 <form action="/admin/publish" method="post">{% endif %}
 {% if view in ('focus','feed','review') %}<div class="box">{% for r in rows %}
 <article><div class="line">{% if r.focus %}<div><span class="tag">{{'𝕏 · @' ~ r.focus.handle if r.focus.handle else r.focus.byline or feeds[r.source][0]}}</span> <span class="badge">{{topics[r.focus.topic]}}</span></div>{% else %}<span class="tag {{r.source}}">{{feeds[r.source][0]}}</span>{% endif %}
-<small>{% if user.is_admin %}#{{r.article_id}}　{% endif %}{% if view=='review' %}<label><input type="checkbox" name="revisions" value="{{r.id}}"> 选中</label>{% else %}{{local(r.display_time).strftime('%m 月 %d 日　%H:%M')}}{{' · 发现' if not r.published}}{% endif %}</small></div>
+<small>{% if user.is_admin %}#{{r.article_id}}　{% endif %}{% if view=='review' %}<label><input type="checkbox" name="revisions" value="{{r.id}}"> 选中</label>{% else %}{{local(r.display_time).strftime('%Y 年 %m 月' if r.focus and r.focus.topic=='money' else '%m 月 %d 日　%H:%M')}}{{' · 发现' if not r.published}}{% endif %}</small></div>
 <h2><a target="_blank" rel="noopener noreferrer" href="{{r.original_url}}">{{r.zh_title or r.title}}</a></h2>
 {% if r.zh_summary %}<p>{{r.zh_summary}}</p>
 {% if not r.excerpt %}<small>根据原文整理</small>{% endif %}
 <details style="margin-top:8px"><summary class="meta" style="cursor:pointer">查看英文原题{{'与摘录' if r.excerpt}}</summary>
 <p lang="en">{{r.title}}</p>{% if r.excerpt %}<p lang="en">{{r.excerpt.split(' The post ')[0] if r.source=='github' else r.excerpt}}</p>{% endif %}</details>
 {% elif r.excerpt %}<p>{{r.excerpt.split(' The post ')[0] if r.source=='github' else r.excerpt}}</p>{% endif %}
-<a class="link" style="display:inline-block;margin-top:9px;font-size:13px" target="_blank" rel="noopener noreferrer" href="{{r.original_url}}">{{'查看推文' if r.focus and r.focus.handle else '查看原文'}} ↗</a>{% if r.focus %}<a class="credit" href="{{r.focus.via}}" target="_blank" rel="noopener noreferrer">摘要来自 AIHOT ↗</a>{% endif %}{% if view in ("focus","feed") %}{{vote(r)}}{% endif %}</article>
+{% if r.focus and r.focus.note %}<p style="margin-top:10px;padding:8px 12px;background:#f2f7f4;border-radius:6px"><b style="color:#106653">拆开看　</b>{{r.focus.note}}</p><small>作者自述 · 未独立核实</small><br>{% endif %}
+<a class="link" style="display:inline-block;margin-top:9px;font-size:13px" target="_blank" rel="noopener noreferrer" href="{{r.original_url}}">{{'查看推文' if r.focus and r.focus.handle else '查看原文'}} ↗</a>{% if r.focus and r.focus.via %}<a class="credit" href="{{r.focus.via}}" target="_blank" rel="noopener noreferrer">摘要来自 AIHOT ↗</a>{% endif %}{% if view in ("focus","feed") %}{{vote(r)}}{% endif %}</article>
 {% else %}<article>暂无{{'待审稿件' if view=='review' else '已发布动态'}}</article>{% endfor %}</div>
 {% if next_id %}<a class="more box" href="/?view={{view}}&topic={{topic}}&before={{next_id}}&source={{source}}">下一页 →</a>{% endif %}
 {% if view=='review' %}{% if rows %}<button class="more primary">发布选中稿件</button>{% endif %}</form>{% endif %}
@@ -58,10 +60,10 @@ document.addEventListener('click',async event=>{
 <p>{{r.reason}}</p>{% for l in r.links %}<a class="link" style="display:block;margin-top:12px" target="_blank" rel="noopener noreferrer" href="{{l.url}}">{{feeds[l.source][0]}} · {{l.title}} ↗</a>{{vote(l)}}{% endfor %}</article>
 {% else %}<p>暂时没有内容，<a class="link" href="/">阅读全部动态</a></p>{% endfor %}
 {% endif %}</section>
-{% if view!='feed' %}<aside class="box desk" style="padding:20px"><b>关注动态</b><p class="focusbar" style="margin:10px 0">从 AIHOT 公开订阅中挑选推文、新工具、可演示的玩法和创作者经历。点标题直达原文。</p>
+{% if view!='feed' %}<aside class="box desk" style="padding:20px"><b>关注动态</b><p class="focusbar" style="margin:10px 0">从 AIHOT 订阅挑选推文、工具和玩法。赚钱方式另收录 Hacker News 上的个人生意经历。</p>
 <hr><b>最近采集</b>{% for s in sources if s.code in active %}<div class="line meta" style="margin-top:10px">{{feeds[s.code][0]}} <span>{{local(s.last_ok).strftime('%m-%d %H:%M') if s.last_ok else '暂无'}}{{' · 待重试' if s.error}}</span></div>{% endfor %}</aside>
 {% else %}<aside class="box panel"><b class="desk">浏览信源</b><a href="/?view=feed" class="line {{'on' if view=='feed' and not source}}">全部来源 <span class="num">{{sources|sum(attribute='total')}}</span></a>
-{% for s in sources %}<a href="/?source={{s.code}}" class="line {{'on' if s.code==source}}"><span class="tag {{s.code}}">{{feeds[s.code][0]}}</span><span class="num">{{"暂停 · " if s.code not in active}}{{s.total}}</span></a>{% endfor %}
+{% for s in sources %}<a href="/?source={{s.code}}" class="line {{'on' if s.code==source}}"><span class="tag {{s.code}}">{{feeds[s.code][0]}}</span><span class="num">{{"选编 · " if s.code=="hn" else ("暂停 · " if s.code not in active else "")}}{{s.total}}</span></a>{% endfor %}
 <div class="desk"><hr><b>最近采集成功</b>{% for s in sources if s.code in active %}<div class="line meta" style="margin-top:10px"><span>{{feeds[s.code][0].split()[0]}}</span>{{local(s.last_ok).strftime('%m-%d %H:%M') if s.last_ok else '暂无'}}{{' · 待重试' if s.error}}</div>{% endfor %}
 <hr><p class="meta">优先显示中文，暂未翻译时显示原文。点标题前往发布方网站。</p></div></aside>{% endif %}</div></main>
 {% endblock %}

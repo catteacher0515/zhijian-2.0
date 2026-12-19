@@ -206,6 +206,9 @@ async def page_data(c, view, source, before, day, owner=None, topic=""):
                 conditions.append("r.focus->>'handle' IS NOT NULL")
             elif topic == "khazix":
                 conditions.append("strpos(r.focus->>'byline','数字生命卡兹克')>0")
+            elif topic == "maker":
+                conditions.append("""(r.focus->>'topic'='maker' OR
+                (r.focus->>'topic'='money' AND r.title ~ '创作|作品|做出|做了个|独立开发'))""")
             elif topic:
                 conditions.append("r.focus->>'topic'=:topic")
         if source:

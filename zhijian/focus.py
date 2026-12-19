@@ -10,6 +10,7 @@ CHANNELS = {
 }
 TOPICS = {
     "x": "推特",
+    "money": "赚钱方式",
     "tool": "产品与工具",
     "play": "有趣玩法",
     "maker": "创作实录",
@@ -37,6 +38,11 @@ class Original(HTMLParser):
 
 
 def classify(title, author):
+    if not re.search("融资|财报|估值|股价|收购", title) and re.search(
+        "赚钱|变现|月入|接单|副业|首单|第一桶金|付费用户|首位客户|摆摊|卖出|盈利模式|生意经|月收入|首次付费",
+        title,
+    ):
+        return "money"
     if "数字生命卡兹克" in author:
         return "maker" if re.search("复原|做出|创作|作品|变现", title) else "play"
     if re.search(
@@ -45,7 +51,7 @@ def classify(title, author):
     ):
         return None
     if re.search(
-        "创作者|独立开发|一人公司|个人开发|副业|变现|月入|赚到|首单|接单|做出|做了个|我的作品|从零|复盘|背后的故事|如何用.+做",
+        "创作者|独立开发|一人公司|个人开发|赚到|做出|做了个|我的作品|从零|复盘|背后的故事|如何用.+做",
         title,
     ):
         return "maker"
