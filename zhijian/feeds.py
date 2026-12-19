@@ -11,8 +11,12 @@ from xml.etree import ElementTree
 import feedparser
 import httpx
 
+from .focus import CHANNELS, extract
+
 # Only reviewed, fixed HTTPS endpoints. No user-supplied network destinations.
 FEEDS = {
+    "hot": ("AIHOT 精选", CHANNELS["hot"]),
+    "stream": ("AIHOT 动态", CHANNELS["stream"]),
     "github": ("GitHub Changelog", "https://blog.github.com/changelog/feed/"),
     "hf": ("Hugging Face", "https://huggingface.co/blog/feed.xml"),
     "openai": ("OpenAI News", "https://openai.com/news/rss.xml"),
@@ -63,6 +67,7 @@ def parse(data, source, initial):
         raise ValueError("empty feed")
     rows = {}
     bad = 0
+    filtered = 0
     host = urlsplit(FEEDS[source][1]).hostname
     for item in entries[:10] if initial else entries:
         try:
@@ -77,10 +82,22 @@ def parse(data, source, initial):
             if not title:
                 raise ValueError("no title")
             summary = excerpt(item.get("summary", ""))
+            focus = None
+            if source in CHANNELS:
+                url, body, focus = extract(item, title)
+                key = canonical(url)
+                if focus["handle"]:
+                    key = "https://x.com/i/status/" + url.split("/")[-1]
+                if not focus["topic"]:
+                    filtered += 1
+                    continue
+                summary = excerpt(body)
             pub = item.get("published_parsed") or item.get("updated_parsed")
             date = datetime.fromtimestamp(calendar.timegm(pub), UTC) if pub else None
             digest = hashlib.sha256(
-                json.dumps([title, summary, str(date)]).encode()
+                json.dumps(
+                    [title, summary, str(date)] + ([focus] if focus else [])
+                ).encode()
             ).hexdigest()
             rows.setdefault(
                 key,
@@ -92,11 +109,12 @@ def parse(data, source, initial):
                     "published": date,
                     "hash": digest,
                     "source": source,
+                    "focus": focus,
                 },
             )
         except (ValueError, AttributeError, OverflowError):
             bad += 1
-    if not rows:
+    if not rows and not filtered:
         raise ValueError("no usable items")
     return list(rows.values()), bad
 

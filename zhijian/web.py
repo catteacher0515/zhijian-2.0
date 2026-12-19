@@ -15,6 +15,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .db import ROOT, engine
 from .editor import add_fact, publish
 from .feeds import FEEDS
+from .focus import CHANNELS, TOPICS
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(
@@ -27,7 +28,9 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1
 templates = Jinja2Templates(directory=ROOT / "zhijian/templates")
 tz = ZoneInfo("Asia/Taipei")
 ph = PasswordHasher()
-templates.env.globals.update(feeds=FEEDS, local=lambda t: t.astimezone(tz))
+templates.env.globals.update(
+    feeds=FEEDS, topics=TOPICS, active=CHANNELS, local=lambda t: t.astimezone(tz)
+)
 
 
 def go(url="/"):
@@ -186,28 +189,42 @@ async def feedback(
     return {"verdict": verdict}
 
 
-async def page_data(c, view, source, before, day, owner=None):
+async def page_data(c, view, source, before, day, owner=None, topic=""):
     rows = []
     next_id = None
-    if view == "feed":
+    if view in ("feed", "focus"):
         conditions = []
+        # Prioritize posts within each local calendar day, keeping a stable cursor.
+        order = "p.display_time,p.article_id"
+        if view == "focus":
+            order = (
+                "(p.display_time AT TIME ZONE 'Asia/Taipei')::date,(r.focus->>'handle' IS NOT NULL),"
+                + order
+            )
+            conditions.append("r.focus IS NOT NULL")
+            if topic == "x":
+                conditions.append("r.focus->>'handle' IS NOT NULL")
+            elif topic == "khazix":
+                conditions.append("strpos(r.focus->>'byline','数字生命卡兹克')>0")
+            elif topic:
+                conditions.append("r.focus->>'topic'=:topic")
         if source:
             conditions.append("a.source=:s")
         if before:
             conditions.append(
-                "(p.display_time,p.article_id)<(SELECT display_time,article_id FROM publications WHERE article_id=:before)"
+                f"({order})<(SELECT {order} FROM publications p JOIN revisions r ON r.id=p.revision_id WHERE p.article_id=:before)"
             )
         where = " WHERE " + " AND ".join(conditions) if conditions else ""
         rows = (
             (
                 await c.execute(
                     text(
-                        """SELECT p.article_id,p.revision_id,b.verdict,a.original_url,a.source,r.title,r.excerpt,z.title zh_title,z.summary zh_summary,r.published,p.display_time
+                        """SELECT p.article_id,p.revision_id,b.verdict,a.original_url,a.source,r.focus,r.title,r.excerpt,z.title zh_title,z.summary zh_summary,r.published,p.display_time
           FROM publications p JOIN articles a ON a.id=p.article_id JOIN revisions r ON r.id=p.revision_id LEFT JOIN chinese_editions z ON z.revision_id=r.id LEFT JOIN read_feedback b ON b.revision_id=p.revision_id AND b.owner_id=:owner AND b.article_id=p.article_id"""
                         + where
-                        + " ORDER BY p.display_time DESC,p.article_id DESC LIMIT 16"
+                        + f" ORDER BY ({order}) DESC LIMIT 16"
                     ),
-                    {"s": source, "before": before, "owner": owner},
+                    {"topic": topic, "s": source, "before": before, "owner": owner},
                 )
             )
             .mappings()
@@ -237,7 +254,7 @@ async def page_data(c, view, source, before, day, owner=None):
         rows = (
             (
                 await c.execute(
-                    text("""SELECT a.source,a.original_url,a.id article_id,r.id,r.title,r.excerpt FROM articles a
+                    text("""SELECT a.source,a.original_url,a.id article_id,r.id,r.focus,r.title,r.excerpt FROM articles a
           JOIN LATERAL (SELECT * FROM revisions WHERE article_id=a.id ORDER BY id DESC LIMIT 1) r ON true
           LEFT JOIN publications p ON p.article_id=a.id WHERE p.revision_id IS DISTINCT FROM r.id ORDER BY r.id DESC LIMIT 100""")
                 )
@@ -251,7 +268,8 @@ async def page_data(c, view, source, before, day, owner=None):
 @app.get("/")
 async def index(
     request: Request,
-    view: str = "feed",
+    view: str = "focus",
+    topic: str = "",
     source: str = "",
     before: int = 0,
     day: date | None = None,
@@ -261,7 +279,11 @@ async def index(
         return auth_page(request)
     if view == "review" and not user.is_admin:
         raise HTTPException(403)
-    if view not in ("events", "daily", "feed", "review") or (
+    if source and view == "focus":
+        view = "feed"
+    if topic and topic not in TOPICS:
+        raise HTTPException(404)
+    if view not in ("focus", "events", "daily", "feed", "review") or (
         source and source not in FEEDS
     ):
         raise HTTPException(404)
@@ -278,7 +300,7 @@ async def index(
             .all()
         )
         day = day or (days[0] if days else datetime.now(tz).date())
-        rows, next_id = await page_data(c, view, source, before, day, user.id)
+        rows, next_id = await page_data(c, view, source, before, day, user.id, topic)
         sources = (
             (
                 await c.execute(
@@ -297,6 +319,7 @@ async def index(
             "rows": rows,
             "next_id": next_id,
             "view": view,
+            "topic": topic,
             "source": source,
             "sources": sources,
             "day": day,

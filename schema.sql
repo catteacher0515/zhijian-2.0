@@ -61,3 +61,5 @@ CREATE TABLE IF NOT EXISTS chinese_editions(
  title text NOT NULL CHECK (length(trim(title))>0),
  summary text NOT NULL CHECK (length(trim(summary))>0)
 );
+
+ALTER TABLE revisions ADD COLUMN IF NOT EXISTS focus jsonb;

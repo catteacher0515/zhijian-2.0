@@ -14,11 +14,12 @@ from sqlalchemy import text
 
 from .db import ROOT, engine, init
 from .feeds import FEEDS, download, parse
+from .focus import CHANNELS
 
 
 async def ingest(conn, source, rows, first):
     # Lock conflicting identities in a consistent order across overlapping batches.
-    if first and len(rows) > 10:
+    if first and source not in CHANNELS and len(rows) > 10:
         await conn.execute(
             text("""INSERT INTO initial_history VALUES(:source,:key)
             ON CONFLICT DO NOTHING"""),
@@ -27,7 +28,7 @@ async def ingest(conn, source, rows, first):
         rows = rows[:10]
     payload = json.dumps(rows, default=str)
     incoming = """SELECT * FROM jsonb_to_recordset(CAST(:data AS jsonb))
-    AS x(key text,url text,title text,excerpt text,published timestamptz,hash text)
+    AS x(key text,url text,title text,excerpt text,published timestamptz,hash text,focus jsonb)
     WHERE NOT EXISTS(SELECT 1 FROM initial_history h WHERE h.source=:src AND h.identity_key=x.key)"""
     params = {"data": payload, "src": source}
     changed = (
@@ -39,8 +40,8 @@ async def ingest(conn, source, rows, first):
         ON CONFLICT(identity_key) DO UPDATE SET latest_hash=excluded.latest_hash
         WHERE articles.latest_hash<>excluded.latest_hash AND articles.source=excluded.source
         RETURNING id,identity_key)
-        INSERT INTO revisions(article_id,title,excerpt,published,hash)
-        SELECT id,title,excerpt,published,hash FROM changed JOIN input ON key=identity_key
+        INSERT INTO revisions(article_id,title,excerpt,published,hash,focus)
+        SELECT id,title,excerpt,published,hash,focus FROM changed JOIN input ON key=identity_key
         RETURNING article_id"""),
                 params,
             )
@@ -186,7 +187,7 @@ async def cycle(force=False):
         timeout=25, limits=httpx.Limits(max_connections=3)
     ) as client:
         results = await asyncio.gather(
-            *(collect(client, s, force) for s in FEEDS), return_exceptions=True
+            *(collect(client, s, force) for s in CHANNELS), return_exceptions=True
         )
         for result in results:
             if isinstance(result, BaseException):
@@ -208,7 +209,7 @@ async def main():
     else:
         scheduler = AsyncIOScheduler()
         # A slow feed must not delay the other sources' next poll.
-        for source in FEEDS:
+        for source in CHANNELS:
             scheduler.add_job(
                 poll_source,
                 "interval",

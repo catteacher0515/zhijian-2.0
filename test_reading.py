@@ -131,7 +131,7 @@ async def check(engine, monkeypatch):
             raise AssertionError("outbound HTTP on reading path")
 
         monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", offline)
-        page = await reader.get("/")
+        page = await reader.get("/?view=feed")
         assert page.status_code == 200 and rows[0]["title"] in page.text
         async with engine.begin() as c:
             await c.execute(text("UPDATE users SET is_admin=true WHERE name='local'"))
@@ -141,7 +141,7 @@ async def check(engine, monkeypatch):
         assert (
             await reader.post("/admin/publish", data={"revisions": rid})
         ).status_code == 303
-        assert "Corrected version" in (await reader.get("/")).text
+        assert "Corrected version" in (await reader.get("/?view=feed")).text
         async with engine.connect() as c:
             aid = await c.scalar(
                 text("SELECT article_id FROM revisions WHERE id=:r"), {"r": rid}
@@ -154,28 +154,60 @@ async def check(engine, monkeypatch):
         ).status_code == 409
         for _ in range(2):
             assert (await reader.post(path, data=vote)).status_code == 200
-        assert pressed in (await reader.get("/")).text
+        assert pressed in (await reader.get("/?view=feed")).text
         cookies = httpx.Cookies(reader.cookies)
         reader.cookies.clear()
         assert (await reader.post(path, data=vote)).status_code == 401
         assert (
             await reader.post("/account", data={**form, "name": "other"})
         ).status_code == 303
-        assert pressed not in (await reader.get("/")).text
+        assert pressed not in (await reader.get("/?view=feed")).text
         assert (
             await reader.post(path, data={**vote, "owner_id": 1, "verdict": "skip"})
         ).status_code == 200
         reader.cookies = cookies
-        assert pressed in (await reader.get("/")).text
+        assert pressed in (await reader.get("/?view=feed")).text
         assert (
             await reader.post(path, data={**vote, "verdict": "clear"})
         ).status_code == 200
-        assert pressed not in (await reader.get("/")).text
+        assert pressed not in (await reader.get("/?view=feed")).text
         async with engine.begin() as c:
             await c.execute(
-                text("INSERT INTO chinese_editions VALUES (:rid,'中文标题','中文摘要')"),
+                text(
+                    "INSERT INTO chinese_editions VALUES (:rid,'中文标题','中文摘要')"
+                ),
                 {"rid": rid},
             )
-        translated = (await reader.get("/")).text
+        translated = (await reader.get("/?view=feed")).text
         assert "中文标题</a>" in translated and "<p>中文摘要</p>" in translated
         assert '<p lang="en">Corrected version</p>' in translated
+        async with engine.begin() as c:
+            await c.execute(text("INSERT INTO sources(code) VALUES('hot'),('stream')"))
+            first, _ = parse(hot_sample("普通人用 AI 做出作品，拿到首单"), "hot", False)
+            assert (await worker.ingest(c, "hot", first, True))["created"] == 1
+            assert (await worker.ingest(c, "stream", first, True))["created"] == 0
+            new_id = await c.scalar(text("SELECT max(id) FROM revisions"))
+        assert "拿到首单" not in (await reader.get("/")).text
+        async with engine.begin() as c:
+            await publish(c, [new_id], "admin")
+        for path in ["/", "/?topic=x", "/?topic=maker"]:
+            page = (await reader.get(path)).text
+            assert "拿到首单" in page and "Corrected version" not in page
+            assert 'href="https://x.com/test/status/123"' in page
+        assert "拿到首单" not in (await reader.get("/?topic=tool")).text
+
+
+def hot_sample(title):
+    return f"""<rss version="2.0"><channel><item><title>{title}</title>
+    <link>https://aihot.news/items/demo</link>
+    <description><![CDATA[<p>中文摘要</p><p>🔗 <a href="https://x.com/test/status/123?s=20">阅读原文</a></p>]]></description>
+    </item></channel></rss>""".encode()
+
+
+def test_topic_filter():
+    for title in ["创业公司融资并推出工具", "高管离职", "今年行业报告上线"]:
+        assert parse(hot_sample(title), "stream", False) == ([], 0)
+    for title, topic in [("语音助手上线", "tool"), ("短片制作教程", "play")]:
+        rows, _ = parse(hot_sample(title), "hot", False)
+        assert rows[0]["focus"]["topic"] == topic
+        assert rows[0]["excerpt"] == "中文摘要"
