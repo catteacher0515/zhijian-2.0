@@ -41,8 +41,12 @@ document.addEventListener('click',async event=>{
 {% if view in ('feed','review') %}<div class="box">{% for r in rows %}
 <article><div class="line"><span class="tag {{r.source}}">{{feeds[r.source][0]}}</span>
 <small>{% if user.is_admin %}#{{r.article_id}}　{% endif %}{% if view=='review' %}<label><input type="checkbox" name="revisions" value="{{r.id}}"> 选中</label>{% else %}{{local(r.display_time).strftime('%m 月 %d 日　%H:%M')}}{{' · 发现' if not r.published}}{% endif %}</small></div>
-<h2><a target="_blank" rel="noopener noreferrer" href="{{r.original_url}}">{{r.title}}</a></h2>
-{% if r.excerpt %}<p>{{r.excerpt.split(' The post ')[0] if r.source=='github' else r.excerpt}}</p>{% endif %}
+<h2><a target="_blank" rel="noopener noreferrer" href="{{r.original_url}}">{{r.zh_title or r.title}}</a></h2>
+{% if r.zh_summary %}<p>{{r.zh_summary}}</p>
+{% if not r.excerpt %}<small>根据原文整理</small>{% endif %}
+<details style="margin-top:8px"><summary class="meta" style="cursor:pointer">查看英文原题{{'与摘录' if r.excerpt}}</summary>
+<p lang="en">{{r.title}}</p>{% if r.excerpt %}<p lang="en">{{r.excerpt.split(' The post ')[0] if r.source=='github' else r.excerpt}}</p>{% endif %}</details>
+{% elif r.excerpt %}<p>{{r.excerpt.split(' The post ')[0] if r.source=='github' else r.excerpt}}</p>{% endif %}
 <a class="link" style="display:inline-block;margin-top:9px;font-size:13px" target="_blank" rel="noopener noreferrer" href="{{r.original_url}}">查看原文 ↗</a>{% if view=="feed" %}{{vote(r)}}{% endif %}</article>
 {% else %}<article>暂无{{'待审稿件' if view=='review' else '已发布动态'}}</article>{% endfor %}</div>
 {% if next_id %}<a class="more box" href="/?before={{next_id}}&source={{source}}">下一页 →</a>{% endif %}
@@ -56,5 +60,5 @@ document.addEventListener('click',async event=>{
 <aside class="box panel"><b class="desk">浏览信源</b><a href="/" class="line {{'on' if view=='feed' and not source}}">全部来源 <span class="num">{{sources|sum(attribute='total')}}</span></a>
 {% for s in sources %}<a href="/?source={{s.code}}" class="line {{'on' if s.code==source}}"><span class="tag {{s.code}}">{{feeds[s.code][0]}}</span><span class="num">{{s.total}}</span></a>{% endfor %}
 <div class="desk"><hr><b>最近采集成功</b>{% for s in sources %}<div class="line meta" style="margin-top:10px"><span>{{feeds[s.code][0].split()[0]}}</span>{{local(s.last_ok).strftime('%m-%d %H:%M') if s.last_ok else '暂无'}}{{' · 待重试' if s.error}}</div>{% endfor %}
-<hr><p class="meta">动态保留信源原题与可用摘录。点标题前往发布方网站。</p></div></aside></div></main>
+<hr><p class="meta">优先显示中文，暂未翻译时显示原文。点标题前往发布方网站。</p></div></aside></div></main>
 {% endblock %}

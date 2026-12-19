@@ -171,3 +171,11 @@ async def check(engine, monkeypatch):
             await reader.post(path, data={**vote, "verdict": "clear"})
         ).status_code == 200
         assert pressed not in (await reader.get("/")).text
+        async with engine.begin() as c:
+            await c.execute(
+                text("INSERT INTO chinese_editions VALUES (:rid,'中文标题','中文摘要')"),
+                {"rid": rid},
+            )
+        translated = (await reader.get("/")).text
+        assert "中文标题</a>" in translated and "<p>中文摘要</p>" in translated
+        assert '<p lang="en">Corrected version</p>' in translated

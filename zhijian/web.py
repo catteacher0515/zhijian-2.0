@@ -202,8 +202,8 @@ async def page_data(c, view, source, before, day, owner=None):
             (
                 await c.execute(
                     text(
-                        """SELECT p.article_id,p.revision_id,b.verdict,a.original_url,a.source,r.title,r.excerpt,r.published,p.display_time
-          FROM publications p JOIN articles a ON a.id=p.article_id JOIN revisions r ON r.id=p.revision_id LEFT JOIN read_feedback b ON b.revision_id=p.revision_id AND b.owner_id=:owner AND b.article_id=p.article_id"""
+                        """SELECT p.article_id,p.revision_id,b.verdict,a.original_url,a.source,r.title,r.excerpt,z.title zh_title,z.summary zh_summary,r.published,p.display_time
+          FROM publications p JOIN articles a ON a.id=p.article_id JOIN revisions r ON r.id=p.revision_id LEFT JOIN chinese_editions z ON z.revision_id=r.id LEFT JOIN read_feedback b ON b.revision_id=p.revision_id AND b.owner_id=:owner AND b.article_id=p.article_id"""
                         + where
                         + " ORDER BY p.display_time DESC,p.article_id DESC LIMIT 16"
                     ),
@@ -221,11 +221,11 @@ async def page_data(c, view, source, before, day, owner=None):
             (
                 await c.execute(
                     text("""SELECT e.title event,f.id,f.headline,f.reason,f.edition,max(p.display_time) display_time,
-          json_agg(json_build_object('article_id',a.id,'revision_id',r.id,'verdict',b.verdict,'url',a.original_url,'title',r.title,'source',a.source)
+          json_agg(json_build_object('article_id',a.id,'revision_id',r.id,'verdict',b.verdict,'url',a.original_url,'title',coalesce(z.title,r.title),'source',a.source)
           ORDER BY p.display_time DESC) links
           FROM facts f JOIN events e ON e.id=f.event_id JOIN reports l ON l.fact_id=f.id
           JOIN publications p ON p.article_id=l.article_id JOIN articles a ON a.id=p.article_id
-          JOIN revisions r ON r.id=p.revision_id LEFT JOIN read_feedback b ON b.article_id=a.id AND b.owner_id=:owner AND b.revision_id=r.id WHERE (:all OR f.edition=:day)
+          JOIN revisions r ON r.id=p.revision_id LEFT JOIN chinese_editions z ON z.revision_id=r.id LEFT JOIN read_feedback b ON b.article_id=a.id AND b.owner_id=:owner AND b.revision_id=r.id WHERE (:all OR f.edition=:day)
           GROUP BY e.id,f.id ORDER BY max(max(p.display_time)) OVER(PARTITION BY e.id) DESC,e.id,display_time DESC"""),
                     {"all": view == "events", "day": day, "owner": owner},
                 )

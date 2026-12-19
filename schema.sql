@@ -55,3 +55,9 @@ CREATE TABLE IF NOT EXISTS read_feedback(
  PRIMARY KEY(owner_id,article_id),
  FOREIGN KEY(article_id,revision_id) REFERENCES revisions(article_id,id)
 );
+
+CREATE TABLE IF NOT EXISTS chinese_editions(
+ revision_id bigint PRIMARY KEY REFERENCES revisions(id),
+ title text NOT NULL CHECK (length(trim(title))>0),
+ summary text NOT NULL CHECK (length(trim(summary))>0)
+);
