@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from zhijian import db, web, worker
+from zhijian import db, money, web, worker
 from zhijian.editor import publish
 from zhijian.feeds import canonical, download, parse
 
@@ -196,6 +196,42 @@ async def check(engine, monkeypatch):
             assert 'href="https://x.com/test/status/123"' in page
         assert "拿到首单" not in (await reader.get("/?topic=tool")).text
 
+        async with engine.begin() as c:
+            await c.execute(text("INSERT INTO sources(code) VALUES ('hn')"))
+            owner = await c.scalar(text("SELECT id FROM users WHERE name='other'"))
+            day = await c.scalar(
+                text("SELECT (now() AT TIME ZONE 'Asia/Taipei')::date")
+            )
+            items = [
+                dict(
+                    first[0],
+                    title=f"案例独占{i}",
+                    key=f"hn-{i}",
+                    url=f"https://news.ycombinator.com/item?id={i}",
+                )
+                for i in range(4)
+            ]
+            assert await money.deliver(c, owner, items, day) == 3
+            assert await money.deliver(c, owner, items, day) == 0
+            rows, _ = await web.page_data(c, "focus", "", 0, None, owner, "money")
+            private = [r for r in rows if r.owner_id == owner]
+            assert len(private) == 3
+            target = private[0]
+        for path in [
+            "/",
+            "/?topic=money",
+            "/?view=feed",
+            "/?view=review",
+            "/?source=hn",
+        ]:
+            assert "案例独占" not in (await reader.get(path)).text
+        assert (
+            await reader.post(
+                f"/me/feedback/{target.article_id}",
+                data={"revision": target.revision_id, "verdict": "worth"},
+            )
+        ).status_code == 409
+
 
 def hot_sample(title):
     return f"""<rss version="2.0"><channel><item><title>{title}</title>
@@ -215,3 +251,76 @@ def test_topic_filter():
         rows, _ = parse(hot_sample(title), "hot", False)
         assert rows[0]["focus"]["topic"] == topic
         assert rows[0]["excerpt"] == "中文摘要"
+
+
+def test_money_offline(monkeypatch, tmp_path):
+    monkeypatch.setattr(money, "BASE", tmp_path)
+    now = money.datetime.now(money.TZ)
+    row = {
+        "id": "44",
+        "author": "author",
+        "date": now.isoformat(),
+        "url": "https://news.ycombinator.com/item?id=44",
+        "body": "My first customer paid for custom bread.",
+    }
+    out = {
+        "ok": True,
+        "checked": True,
+        "quote": "My first customer paid",
+        "title": "按需制作面包",
+        "summary": "作者出售定制面包。",
+        "note": "配送的成本是多少？",
+    }
+    with pytest.raises(ValueError):
+        money.validate({**out, "summary": "作者收入900美元"}, row)
+    with pytest.raises(ValueError):
+        money.validate({**out, "quote": "fabricated evidence"}, row)
+    with pytest.raises(ValueError, match="bundle price"):
+        money.validate(
+            {**out, "summary": "每个模板收费9美元"},
+            {**row, "body": "My first customer paid $9 for a pack of 30 templates."},
+        )
+    path = money.cache_path(row)
+    path.parent.mkdir()
+    path.write_text(money.json.dumps(out))
+
+    async def run():
+        def unavailable(request):
+            raise httpx.ConnectError("offline")
+
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(unavailable)
+        ) as client:
+            cards, calls, ok = await money.choose(
+                client, [{**row, "id": "45", "score": 9}, {**row, "score": 2}], 3, now
+            )
+            assert len(cards) == 1 and calls == 1 and not ok
+
+    asyncio.run(run())
+
+
+def test_money_review():
+    row = {"body": "I sell handmade hats to my customers at the weekly market."}
+    draft = {
+        "ok": True,
+        "title": "手工帽子生意",
+        "summary": "作者在集市出售手工帽子。",
+        "quote": "I sell handmade hats",
+        "note": "摊位租金是多少？",
+    }
+
+    async def check():
+        for accepted in (True, False):
+            replies = iter([draft, {"pass": accepted}])
+
+            def respond(request, answers=replies):
+                return httpx.Response(
+                    200, json={"message": {"content": money.json.dumps(next(answers))}}
+                )
+
+            async with httpx.AsyncClient(
+                transport=httpx.MockTransport(respond)
+            ) as client:
+                assert bool(await money.summarize(client, row)) == accepted
+
+    asyncio.run(check())

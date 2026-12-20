@@ -168,7 +168,7 @@ async def feedback(
     async with engine.begin() as c:
         if not await c.scalar(
             text(
-                "SELECT 1 FROM publications WHERE article_id=:id AND revision_id=:rev FOR SHARE"
+                "SELECT 1 FROM publications WHERE article_id=:id AND revision_id=:rev AND (owner_id IS NULL OR owner_id=:owner) FOR SHARE"
             ),
             args,
         ):
@@ -193,7 +193,7 @@ async def page_data(c, view, source, before, day, owner=None, topic=""):
     rows = []
     next_id = None
     if view in ("feed", "focus"):
-        conditions = []
+        conditions = ["(p.owner_id IS NULL OR p.owner_id=:owner)"]
         # Prioritize posts within each local calendar day, keeping a stable cursor.
         order = "p.display_time,p.article_id"
         if view == "focus":
@@ -202,7 +202,10 @@ async def page_data(c, view, source, before, day, owner=None, topic=""):
                 + order
             )
             conditions.append("r.focus IS NOT NULL")
-            if topic == "x":
+            if topic == "money":
+                order = "p.visible_at,p.display_time,p.article_id"
+                conditions.append("r.focus->>'topic'='money'")
+            elif topic == "x":
                 conditions.append("r.focus->>'handle' IS NOT NULL")
             elif topic == "khazix":
                 conditions.append("strpos(r.focus->>'byline','数字生命卡兹克')>0")
@@ -215,14 +218,14 @@ async def page_data(c, view, source, before, day, owner=None, topic=""):
             conditions.append("a.source=:s")
         if before:
             conditions.append(
-                f"({order})<(SELECT {order} FROM publications p JOIN revisions r ON r.id=p.revision_id WHERE p.article_id=:before)"
+                f"({order})<(SELECT {order} FROM publications p JOIN revisions r ON r.id=p.revision_id WHERE p.article_id=:before AND (p.owner_id IS NULL OR p.owner_id=:owner))"
             )
         where = " WHERE " + " AND ".join(conditions) if conditions else ""
         rows = (
             (
                 await c.execute(
                     text(
-                        """SELECT p.article_id,p.revision_id,b.verdict,a.original_url,a.source,r.focus,r.title,r.excerpt,z.title zh_title,z.summary zh_summary,r.published,p.display_time
+                        """SELECT p.article_id,p.revision_id,b.verdict,a.original_url,a.source,r.focus,r.title,r.excerpt,z.title zh_title,z.summary zh_summary,r.published,p.display_time,p.visible_at,p.owner_id
           FROM publications p JOIN articles a ON a.id=p.article_id JOIN revisions r ON r.id=p.revision_id LEFT JOIN chinese_editions z ON z.revision_id=r.id LEFT JOIN read_feedback b ON b.revision_id=p.revision_id AND b.owner_id=:owner AND b.article_id=p.article_id"""
                         + where
                         + f" ORDER BY ({order}) DESC LIMIT 16"
@@ -244,7 +247,7 @@ async def page_data(c, view, source, before, day, owner=None, topic=""):
           json_agg(json_build_object('article_id',a.id,'revision_id',r.id,'verdict',b.verdict,'url',a.original_url,'title',coalesce(z.title,r.title),'source',a.source)
           ORDER BY p.display_time DESC) links
           FROM facts f JOIN events e ON e.id=f.event_id JOIN reports l ON l.fact_id=f.id
-          JOIN publications p ON p.article_id=l.article_id JOIN articles a ON a.id=p.article_id
+          JOIN publications p ON p.article_id=l.article_id AND p.owner_id IS NULL JOIN articles a ON a.id=p.article_id
           JOIN revisions r ON r.id=p.revision_id LEFT JOIN chinese_editions z ON z.revision_id=r.id LEFT JOIN read_feedback b ON b.article_id=a.id AND b.owner_id=:owner AND b.revision_id=r.id WHERE (:all OR f.edition=:day)
           GROUP BY e.id,f.id ORDER BY max(max(p.display_time)) OVER(PARTITION BY e.id) DESC,e.id,display_time DESC"""),
                     {"all": view == "events", "day": day, "owner": owner},
@@ -259,7 +262,7 @@ async def page_data(c, view, source, before, day, owner=None, topic=""):
                 await c.execute(
                     text("""SELECT a.source,a.original_url,a.id article_id,r.id,r.focus,r.title,r.excerpt FROM articles a
           JOIN LATERAL (SELECT * FROM revisions WHERE article_id=a.id ORDER BY id DESC LIMIT 1) r ON true
-          LEFT JOIN publications p ON p.article_id=a.id WHERE p.revision_id IS DISTINCT FROM r.id ORDER BY r.id DESC LIMIT 100""")
+          LEFT JOIN publications p ON p.article_id=a.id WHERE p.owner_id IS NULL AND p.revision_id IS DISTINCT FROM r.id ORDER BY r.id DESC LIMIT 100""")
                 )
             )
             .mappings()
@@ -303,12 +306,21 @@ async def index(
             .all()
         )
         day = day or (days[0] if days else datetime.now(tz).date())
+        today = datetime.now(tz).date()
+        deliveries = 0
+        if topic == "money":
+            deliveries = await c.scalar(
+                text("""SELECT count(*) FROM publications
+               WHERE owner_id=:owner AND (visible_at AT TIME ZONE 'Asia/Taipei')::date=:today"""),
+                {"owner": user.id, "today": today},
+            )
         rows, next_id = await page_data(c, view, source, before, day, user.id, topic)
         sources = (
             (
                 await c.execute(
                     text("""SELECT s.code,s.last_ok,s.error,count(p.article_id) total FROM sources s
-          LEFT JOIN articles a ON a.source=s.code LEFT JOIN publications p ON p.article_id=a.id GROUP BY s.code ORDER BY s.code""")
+          LEFT JOIN articles a ON a.source=s.code LEFT JOIN publications p ON p.article_id=a.id AND (p.owner_id IS NULL OR p.owner_id=:owner) GROUP BY s.code ORDER BY s.code"""),
+                    {"owner": user.id},
                 )
             )
             .mappings()
@@ -322,6 +334,8 @@ async def index(
             "rows": rows,
             "next_id": next_id,
             "view": view,
+            "today": today,
+            "deliveries": deliveries,
             "topic": topic,
             "source": source,
             "sources": sources,

@@ -63,3 +63,6 @@ CREATE TABLE IF NOT EXISTS chinese_editions(
 );
 
 ALTER TABLE revisions ADD COLUMN IF NOT EXISTS focus jsonb;
+
+ALTER TABLE publications ADD COLUMN IF NOT EXISTS owner_id bigint REFERENCES users(id);
+CREATE INDEX IF NOT EXISTS personal_inbox ON publications(owner_id,visible_at DESC) WHERE owner_id IS NOT NULL;

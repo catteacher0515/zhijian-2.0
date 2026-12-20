@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.error import URLError
 from urllib.request import urlopen
 
 from zhijian.db import engine, init
@@ -50,5 +51,12 @@ if __name__ == "__main__":
         "web", ["uvicorn", "zhijian.web:app", "--host", "127.0.0.1", "--port", "8788"]
     )
     ensure("worker", ["zhijian.worker"])
-    with urlopen("http://127.0.0.1:8788/", timeout=5) as response:
-        print("知涧已启动", response.status)
+    for attempt in range(30):
+        try:
+            with urlopen("http://127.0.0.1:8788/", timeout=5) as response:
+                print("知涧已启动", response.status)
+                break
+        except URLError:
+            if attempt == 29:
+                raise
+            time.sleep(0.5)

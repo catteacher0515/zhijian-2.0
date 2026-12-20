@@ -2,6 +2,14 @@
 
 独立 Python 项目。采集 AIHOT 精选与全部动态两份公开 RSS，暂停直接采集 GitHub、OpenAI 和 Hugging Face，原有内容仍在全部动态，未导入旧版。Web 只监听本机 8788。PostgreSQL 17 使用独立的 zhijian-v2 Docker Compose 卷和本机 55438 端口。不要删除数据卷或随意重新生成 .env。
 
+## 赚钱方式的每日更新
+
+[赚钱方式](http://127.0.0.1:8788/?topic=money)按收录时间排序，原帖日期单独标注。登录用户的 macOS LaunchAgent 每日 08:00 运行，中午 12:00、晚上 19:00 和 08:00 后登录时检查是否需要补充。时区按本机东八区。每天最多新增 3 条，内容不足就少发。Mac 需要登录并联网，必要时会启动 Docker Desktop、知涧和 Ollama。任务不会唤醒关机的电脑。
+
+[任务入口](/Users/huapingyu/知涧2.0/daily-money.zsh)执行[采集程序](/Users/huapingyu/知涧2.0/zhijian/money.py)。通过 HN Algolia 检索第一人称评论，并保留几组历史讨论。先按原帖网址、作者和本批正文去重，再用本机 Qwen 2.5 编写中文摘要，核对引文与数字并复审。结果只交付给安装时指定的本机读者，公共信息仍由管理员发布。新收录可能是旧帖，收入未经独立核实。模型离线时可使用已准备好的卡片，网络异常时可使用本地历史材料。任务不发送推送。
+
+配置在[用户登录任务](/Users/huapingyu/Library/LaunchAgents/local.zhijian.money.plist)，日志见[运行记录](/Users/huapingyu/知涧2.0/evidence/money-daily/schedule.log)。已安装的任务无需重复安装。停用可执行 `launchctl bootout gui/$(id -u)/local.zhijian.money`，并移走该配置以免下次登录重新加载。恢复时将配置放回并执行 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.zhijian.money.plist`。恢复数据库后需确认任务指定的本机用户编号仍对应同一读者。
+
 ## 本机使用
 
 1. 打开[本机知涧](http://127.0.0.1:8788/)。若重启后未运行，打开[启动知涧](/Users/huapingyu/知涧2.0/启动知涧.command)。脚本使用 Docker Desktop 与 uv，启动数据库、Web 和调度进程。
@@ -13,7 +21,7 @@
 
 ## 运行与复现
 
-在项目目录操作。首次运行由启动脚本生成本地随机凭据。阅读进程与定时采集分开，未安装开机服务。调度每分钟检查，正常源每小时一次。按标题和作者筛选新工具、玩法与创作经历，按推文编号或规范网址去重，匹配项进入待审。发现页同日优先展示推文。AIHOT 未收录的推文和卡兹克文章不在覆盖范围。锁定单源租约，批次写入与游标推进同一事务。遇到网络或 5xx 最多即时重试两次，持续失败按 5、15、60 分钟延迟。发布按修订确认，分页使用时间和文章 ID。事件和每日精选由编辑维护，未做自动聚类或 AI 评分。
+在项目目录操作。首次运行由启动脚本生成本地随机凭据。阅读进程与定时采集分开，普通订阅由本机进程负责。调度每分钟检查，正常源每小时一次。按标题和作者筛选新工具、玩法与创作经历，按推文编号或规范网址去重，匹配项进入待审。发现页同日优先展示推文。AIHOT 未收录的推文和卡兹克文章不在覆盖范围。锁定单源租约，批次写入与游标推进同一事务。遇到网络或 5xx 最多即时重试两次，持续失败按 5、15、60 分钟延迟。发布按修订确认，分页使用时间和文章 ID。事件和每日精选由编辑维护，未做自动聚类或 AI 评分。
 
 ```sh
 cd /Users/huapingyu/知涧2.0
@@ -37,4 +45,4 @@ docker compose exec -T db psql -U postgres zj_restore_check -c 'SELECT count(*) 
 
 [代码入口](/Users/huapingyu/知涧2.0/zhijian/worker.py) · [数据结构](/Users/huapingyu/知涧2.0/schema.sql) · [发布](/Users/huapingyu/知涧2.0/zhijian/editor.py) · [阅读与权限](/Users/huapingyu/知涧2.0/zhijian/web.py) · [隔离测试](/Users/huapingyu/知涧2.0/test_reading.py)
 
-先看可用性，再考虑提速。公开部署前还需生产凭据、HTTPS、注册限流、备份和内容撤回机制。当前无外部部署，无 Redis、向量服务、Agent 或模型调用。不要据此声称高并发性能、推荐效果或用户独立实现。
+先看可用性，再考虑提速。公开部署前还需生产凭据、HTTPS、注册限流、备份和内容撤回机制。当前无外部部署，无 Redis、向量服务或云端模型调用。不要据此声称高并发性能、推荐效果或用户独立实现。

@@ -13,12 +13,14 @@ async def publish(c, ids, actor):
        SELECT article_id,l.id,least(coalesce(l.published,a.discovered),a.discovered),:actor
        FROM latest l JOIN articles a ON a.id=l.article_id WHERE l.id=ANY(:ids)
        ON CONFLICT (article_id) DO UPDATE SET revision_id=excluded.revision_id,
-          editor=excluded.editor,visible_at=now() WHERE publications.revision_id<excluded.revision_id
+          editor=excluded.editor,visible_at=now() WHERE publications.owner_id IS NULL AND publications.revision_id<excluded.revision_id
        RETURNING article_id) SELECT count(*) FROM saved"""),
         {"ids": ids, "actor": actor},
     )
     if count < len(set(ids)) and not await c.scalar(
-        text("SELECT count(*)=:n FROM publications WHERE revision_id=ANY(:ids)"),
+        text(
+            "SELECT count(*)=:n FROM publications WHERE owner_id IS NULL AND revision_id=ANY(:ids)"
+        ),
         {"ids": ids, "n": len(set(ids))},
     ):
         raise HTTPException(409, "稿件已更新，请刷新后重试")
@@ -34,7 +36,9 @@ async def add_fact(c, actor, event, headline, reason, ids, day):
         {"t": event.strip()},
     )
     if await c.scalar(
-        text("SELECT count(*) FROM publications WHERE article_id=ANY(:ids)"),
+        text(
+            "SELECT count(*) FROM publications WHERE owner_id IS NULL AND article_id=ANY(:ids)"
+        ),
         {"ids": ids},
     ) != len(set(ids)):
         raise HTTPException(422, "请使用已入列的文章编号")
