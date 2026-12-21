@@ -335,3 +335,22 @@ def test_money_review(approved):
             assert bool(await money.select(c, "demo", posts)) == approved
 
     asyncio.run(check())
+
+
+def test_x_review_links():
+    from zhijian.xreview import reviewed
+
+    proof = {
+        "url": "https://x.com/demo/status/2133264023453831368",
+        "quote": "Our first sale came from X, $99 lifetime",
+    }
+    row = {
+        "title": "首单",
+        "channel": {**proof, "text": "来自推特"},
+        "price": {**proof, "text": "终身版99美元"},
+        "sales": {**proof, "text": "首单99美元"},
+    }
+    assert reviewed(row)["url"] == proof["url"]
+    row["price"]["url"] = proof["url"].replace("/demo/", "/another/")
+    with pytest.raises(ValueError, match="one X author"):
+        reviewed(row)
