@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from zhijian import db, money, web, worker
+from zhijian import business, db, money, web, worker
 from zhijian.editor import publish
 from zhijian.feeds import canonical, download, parse
 
@@ -51,7 +51,7 @@ def test_postgres(monkeypatch, tmp_path):
             root.url, connect_args={"server_settings": {"search_path": schema}}
         )
         try:
-            for module in (db, web, worker):
+            for module in (db, web, worker, business):
                 monkeypatch.setattr(module, "engine", isolated)
             await db.init()
             await check(isolated, monkeypatch)
@@ -226,6 +226,42 @@ async def check(engine, monkeypatch):
             private = [r for r in rows if r.owner_id == owner]
             assert len(private) == 3
             target = private[0]
+
+        async def offline(*args):
+            raise httpx.ConnectError("offline")
+
+        await business.enrich(owner, offline)
+        async with engine.connect() as c:
+            rows, _ = await web.page_data(c, "focus", "", 0, None, owner, "money")
+            assert len(rows) == 3 and not any(r.notes for r in rows)
+
+        async def model(client, prompt, body, schema):
+            if "候选" in body:
+                return {"buyer": True, "cost": False, "personal": True}
+            return {
+                "buyer": "可能是手动整理订单的卖家",
+                "cost": "开发和维护会产生费用",
+                "personal": "私人建议只给指定读者",
+                "edge": "虚构利润率达到了99%",
+            }
+
+        profile = worker.ROOT / "evidence" / "money-daily"
+        profile.mkdir(parents=True, exist_ok=True)
+        (profile / f"profile-{owner}.txt").write_text("视频制作")
+        monkeypatch.setattr(business, "ROOT", worker.ROOT)
+        await business.enrich(owner, model)
+        async with engine.connect() as c:
+            rows, _ = await web.page_data(c, "focus", "", 0, None, owner, "money")
+            assert all(
+                r.notes
+                == {
+                    "buyer": "可能是手动整理订单的卖家",
+                    "personal": "私人建议只给指定读者",
+                }
+                for r in rows
+            )
+            others, _ = await web.page_data(c, "feed", "", 0, None, owner + 1)
+            assert not any(r.notes for r in others)
         for path in [
             "/",
             "/?topic=money",

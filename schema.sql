@@ -66,3 +66,11 @@ ALTER TABLE revisions ADD COLUMN IF NOT EXISTS focus jsonb;
 
 ALTER TABLE publications ADD COLUMN IF NOT EXISTS owner_id bigint REFERENCES users(id);
 CREATE INDEX IF NOT EXISTS personal_inbox ON publications(owner_id,visible_at DESC) WHERE owner_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS money_notes(
+ owner_id bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+ revision_id bigint NOT NULL REFERENCES revisions ON DELETE CASCADE,
+ notes jsonb NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(owner_id,revision_id)
+);

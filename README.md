@@ -46,3 +46,7 @@ docker compose exec -T db psql -U postgres zj_restore_check -c 'SELECT count(*) 
 [代码入口](/Users/huapingyu/知涧2.0/zhijian/worker.py) · [数据结构](/Users/huapingyu/知涧2.0/schema.sql) · [发布](/Users/huapingyu/知涧2.0/zhijian/editor.py) · [阅读与权限](/Users/huapingyu/知涧2.0/zhijian/web.py) · [隔离测试](/Users/huapingyu/知涧2.0/test_reading.py)
 
 先看可用性，再考虑提速。公开部署前还需生产凭据、HTTPS、注册限流、备份和内容撤回机制。当前无外部部署，无 Redis、向量服务或云端模型调用。不要据此声称高并发性能、推荐效果或用户独立实现。
+
+### 赚钱案例的三层阅读
+
+首屏保留收费与收入摘要，商业拆解按买家、付费动机、收费、获客、收入与利润、难复制的条件和迁移机会组织。没有材料的推断项略过。两种投递方式均先提交原推，再用本机模型提炼和逐项复核。私人启发只使用对应读者在本机设置的方向。模型离线时保留原推和事实，下次任务重试。已保存的分析按用户和内容版本复用。

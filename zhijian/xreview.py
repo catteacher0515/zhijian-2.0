@@ -9,7 +9,8 @@ from pathlib import Path
 
 from sqlalchemy import text
 
-from .money import RULES, TZ, card, deliver, engine
+from .business import enrich
+from .money import RULES, TZ, ask, card, deliver, engine
 
 
 def reviewed(row):
@@ -44,6 +45,7 @@ async def publish(owner, path):
             text("INSERT INTO sources(code) VALUES ('xmoney') ON CONFLICT DO NOTHING")
         )
         print("created", await deliver(c, owner, rows, datetime.now(TZ).date()))
+    await enrich(owner, ask)
 
 
 if __name__ == "__main__":

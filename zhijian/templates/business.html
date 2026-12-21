@@ -1,0 +1,25 @@
+{% set n=r.notes or {} %}
+{% set proof=r.focus.proof %}
+<div class="case">
+<p class="result">{% if n.intro %}{{n.intro}}{% else %}{{proof.price.text}} {{proof.sales.text}}{% endif %}</p>
+<small>作者自述 · 未独立核实</small>
+<details>
+<summary>商业拆解 <span>查看依据</span></summary>
+{% for key,label in [('buyer','谁会付钱？'),('value','为什么愿意付钱？'),('price','怎么收费？'),('channel','怎么获客？'),('sales','收入和利润怎么样？'),('edge','哪些条件难复制？'),('transfer','还能用在哪门生意上？')] %}
+{% if key in proof or n.get(key) %}
+<section>
+<b>{{'%02d'|format(loop.index)}}　{{label}}</b>
+{% if key in proof %}
+<p><em>作者自述</em>{{n.get(key) or proof[key].text}} <a class="link" href="{{proof[key].url}}" target="_blank" rel="noopener noreferrer">原推 ↗</a></p>
+{% if key=='sales' %}{% if not ('利润' in proof.sales.text or '净赚' in proof.sales.text) %}<p><em>利润未知</em>现有材料不足以核算净利润。</p>{% endif %}
+{% if n.cost %}<p><em>AI 推断</em>{{n.cost}}</p>{% endif %}
+{% endif %}
+{% else %}<p><em>AI 推断</em>{{n[key]}}</p>{% endif %}
+</section>
+{% endif %}
+{% endfor %}
+</details>
+{% if n.personal and r.owner_id==user.id %}
+<details class="mine"><summary>对我的启发 <span>仅自己可见</span></summary><p><em>AI 建议</em>{{n.personal}}</p></details>
+{% endif %}
+</div>

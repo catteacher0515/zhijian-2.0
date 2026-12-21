@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from sqlalchemy import text
 
+from .business import enrich
 from .db import ROOT, engine
 from .worker import ingest
 
@@ -262,6 +263,11 @@ async def select(client, name, posts):
 
 
 async def run(owner):
+    await collect_cases(owner)
+    await enrich(owner, ask)
+
+
+async def collect_cases(owner):
     now = datetime.now(TZ)
     folder = BASE / "x" / str(now.date())
     folder.mkdir(parents=True, exist_ok=True)

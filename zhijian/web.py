@@ -227,8 +227,8 @@ async def page_data(c, view, source, before, day, owner=None, topic=""):
             (
                 await c.execute(
                     text(
-                        """SELECT p.article_id,p.revision_id,b.verdict,a.original_url,a.source,r.focus,r.title,r.excerpt,z.title zh_title,z.summary zh_summary,r.published,p.display_time,p.visible_at,p.owner_id
-          FROM publications p JOIN articles a ON a.id=p.article_id JOIN revisions r ON r.id=p.revision_id LEFT JOIN chinese_editions z ON z.revision_id=r.id LEFT JOIN read_feedback b ON b.revision_id=p.revision_id AND b.owner_id=:owner AND b.article_id=p.article_id"""
+                        """SELECT p.article_id,p.revision_id,b.verdict,a.original_url,a.source,r.focus,r.title,r.excerpt,z.title zh_title,z.summary zh_summary,r.published,p.display_time,p.visible_at,p.owner_id,m.notes
+          FROM publications p LEFT JOIN money_notes m ON m.revision_id=p.revision_id AND m.owner_id=:owner AND p.owner_id=m.owner_id JOIN articles a ON a.id=p.article_id JOIN revisions r ON r.id=p.revision_id LEFT JOIN chinese_editions z ON z.revision_id=r.id LEFT JOIN read_feedback b ON b.revision_id=p.revision_id AND b.owner_id=:owner AND b.article_id=p.article_id"""
                         + where
                         + f" ORDER BY ({order}) DESC LIMIT 16"
                     ),
