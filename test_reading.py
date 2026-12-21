@@ -190,14 +190,15 @@ async def check(engine, monkeypatch):
         assert "拿到首单" not in (await reader.get("/")).text
         async with engine.begin() as c:
             await publish(c, [new_id], "admin")
-        for path in ["/", "/?topic=x", "/?topic=maker", "/?topic=money"]:
+        for path in ["/", "/?topic=x", "/?topic=maker"]:
             page = (await reader.get(path)).text
             assert "拿到首单" in page and "Corrected version" not in page
             assert 'href="https://x.com/test/status/123"' in page
+        assert "拿到首单" not in (await reader.get("/?topic=money")).text
         assert "拿到首单" not in (await reader.get("/?topic=tool")).text
 
         async with engine.begin() as c:
-            await c.execute(text("INSERT INTO sources(code) VALUES ('hn')"))
+            await c.execute(text("INSERT INTO sources(code) VALUES ('xmoney')"))
             owner = await c.scalar(text("SELECT id FROM users WHERE name='other'"))
             day = await c.scalar(
                 text("SELECT (now() AT TIME ZONE 'Asia/Taipei')::date")
@@ -207,7 +208,15 @@ async def check(engine, monkeypatch):
                     first[0],
                     title=f"案例独占{i}",
                     key=f"hn-{i}",
-                    url=f"https://news.ycombinator.com/item?id={i}",
+                    url=f"https://x.com/test/status/{i}",
+                    focus={
+                        "topic": "money",
+                        "handle": "test",
+                        "proof": {
+                            k: {"text": "示例", "url": "https://x.com/test/status/1"}
+                            for k in money.RULES
+                        },
+                    },
                 )
                 for i in range(4)
             ]
@@ -222,7 +231,7 @@ async def check(engine, monkeypatch):
             "/?topic=money",
             "/?view=feed",
             "/?view=review",
-            "/?source=hn",
+            "/?source=xmoney",
         ]:
             assert "案例独占" not in (await reader.get(path)).text
         assert (
@@ -253,74 +262,76 @@ def test_topic_filter():
         assert rows[0]["excerpt"] == "中文摘要"
 
 
-def test_money_offline(monkeypatch, tmp_path):
-    monkeypatch.setattr(money, "BASE", tmp_path)
-    now = money.datetime.now(money.TZ)
-    row = {
-        "id": "44",
-        "author": "author",
-        "date": now.isoformat(),
-        "url": "https://news.ycombinator.com/item?id=44",
-        "body": "My first customer paid for custom bread.",
-    }
+def test_x_proof():
+    n = "1265176881982308353"
+    name, posts = money.thread(
+        f'<div data-screenname="demo" data-tweet="{n}">$2063 revenue</div><div data-screenname="demo" data-tweet="2">Twitter drove 25% of traffic</div><div data-screenname="demo" data-tweet="3">lifetime plan</div><div data-screenname="other" data-tweet="4">charged $99</div>',
+        n,
+    )
     out = {
-        "ok": True,
-        "checked": True,
-        "quote": "My first customer paid",
-        "title": "按需制作面包",
-        "summary": "作者出售定制面包。",
-        "note": "配送的成本是多少？",
+        "title": "首发复盘",
+        "channel": {"text": "推特带来25%流量", "quote": posts["2"]},
+        "price": {"text": "终身方案", "quote": posts["3"]},
+        "sales": {"text": "营收2063美元", "quote": posts[n]},
     }
-    with pytest.raises(ValueError):
-        money.validate({**out, "summary": "作者收入900美元"}, row)
-    with pytest.raises(ValueError):
-        money.validate({**out, "quote": "fabricated evidence"}, row)
-    with pytest.raises(ValueError, match="bundle price"):
-        money.validate(
-            {**out, "summary": "每个模板收费9美元"},
-            {**row, "body": "My first customer paid $9 for a pack of 30 templates."},
+    assert money.card(name, posts, out)["focus"]["proof"]["channel"]["url"].endswith(
+        "/demo/status/2"
+    )
+    with pytest.raises(ValueError, match="unsupported conversion"):
+        money.card(
+            name,
+            {**posts, n: "$2063 revenue 53 members"},
+            {
+                **out,
+                "sales": {
+                    "text": "53名付费用户，收入2063美元",
+                    "quote": "$2063 revenue 53 members",
+                },
+            },
         )
-    path = money.cache_path(row)
-    path.parent.mkdir()
-    path.write_text(money.json.dumps(out))
-
-    async def run():
-        def unavailable(request):
-            raise httpx.ConnectError("offline")
-
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(unavailable)
-        ) as client:
-            cards, calls, ok = await money.choose(
-                client, [{**row, "id": "45", "score": 9}, {**row, "score": 2}], 3, now
+    for q in ("charged $99", "my first customer", ""):
+        with pytest.raises(ValueError):
+            money.card(
+                name, posts, {**out, "price": {"quote": q, "text": "一次性收费"}}
             )
-            assert len(cards) == 1 and calls == 1 and not ok
-
-    asyncio.run(run())
-
-
-def test_money_review():
-    row = {"body": "I sell handmade hats to my customers at the weekly market."}
-    draft = {
-        "ok": True,
-        "title": "手工帽子生意",
-        "summary": "作者在集市出售手工帽子。",
-        "quote": "I sell handmade hats",
-        "note": "摊位租金是多少？",
-    }
 
     async def check():
-        for accepted in (True, False):
-            replies = iter([draft, {"pass": accepted}])
+        async with httpx.AsyncClient() as client:
+            assert not await money.select(
+                client,
+                name,
+                {n: "My first customer collected 59 videos for her moms 74th birthday"},
+            )
 
-            def respond(request, answers=replies):
-                return httpx.Response(
-                    200, json={"message": {"content": money.json.dumps(next(answers))}}
-                )
+    asyncio.run(check())
 
-            async with httpx.AsyncClient(
-                transport=httpx.MockTransport(respond)
-            ) as client:
-                assert bool(await money.summarize(client, row)) == accepted
+
+@pytest.mark.parametrize("approved", [True, False])
+def test_money_review(approved):
+    posts = {
+        "1265176881982308353": "$2063 revenue",
+        "2": "Twitter drove 25% of traffic",
+        "3": "lifetime plan",
+    }
+    answers = iter(
+        [
+            {
+                "title": "首发复盘",
+                "channel": {"text": "推特带来25%流量", "index": 2},
+                "price": {"text": "终身方案", "index": 3},
+                "sales": {"text": "营收2063美元", "index": 1},
+            },
+            {"pass": approved},
+        ]
+    )
+
+    def mock(request):
+        return httpx.Response(
+            200, json={"message": {"content": money.json.dumps(next(answers))}}
+        )
+
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as c:
+            assert bool(await money.select(c, "demo", posts)) == approved
 
     asyncio.run(check())

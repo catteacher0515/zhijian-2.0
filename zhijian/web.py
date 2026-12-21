@@ -201,10 +201,12 @@ async def page_data(c, view, source, before, day, owner=None, topic=""):
                 "(p.display_time AT TIME ZONE 'Asia/Taipei')::date,(r.focus->>'handle' IS NOT NULL),"
                 + order
             )
-            conditions.append("r.focus IS NOT NULL")
+            conditions.append("r.focus IS NOT NULL AND a.source<>'hn'")
             if topic == "money":
                 order = "p.visible_at,p.display_time,p.article_id"
-                conditions.append("r.focus->>'topic'='money'")
+                conditions.append(
+                    "a.source='xmoney' AND r.focus->'proof' ?& ARRAY['channel','price','sales']"
+                )
             elif topic == "x":
                 conditions.append("r.focus->>'handle' IS NOT NULL")
             elif topic == "khazix":
@@ -310,8 +312,8 @@ async def index(
         deliveries = 0
         if topic == "money":
             deliveries = await c.scalar(
-                text("""SELECT count(*) FROM publications
-               WHERE owner_id=:owner AND (visible_at AT TIME ZONE 'Asia/Taipei')::date=:today"""),
+                text("""SELECT count(*) FROM publications p JOIN articles a ON a.id=p.article_id
+               WHERE a.source='xmoney' AND owner_id=:owner AND (visible_at AT TIME ZONE 'Asia/Taipei')::date=:today"""),
                 {"owner": user.id, "today": today},
             )
         rows, next_id = await page_data(c, view, source, before, day, user.id, topic)

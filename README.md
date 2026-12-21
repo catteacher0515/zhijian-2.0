@@ -6,7 +6,7 @@
 
 [赚钱方式](http://127.0.0.1:8788/?topic=money)按收录时间排序，原帖日期单独标注。登录用户的 macOS LaunchAgent 每日 08:00 运行，中午 12:00、晚上 19:00 和 08:00 后登录时检查是否需要补充。时区按本机东八区。每天最多新增 3 条，内容不足就少发。Mac 需要登录并联网，必要时会启动 Docker Desktop、知涧和 Ollama。任务不会唤醒关机的电脑。
 
-[任务入口](/Users/huapingyu/知涧2.0/daily-money.zsh)执行[采集程序](/Users/huapingyu/知涧2.0/zhijian/money.py)。通过 HN Algolia 检索第一人称评论，并保留几组历史讨论。先按原帖网址、作者和本批正文去重，再用本机 Qwen 2.5 编写中文摘要，核对引文与数字并复审。结果只交付给安装时指定的本机读者，公共信息仍由管理员发布。新收录可能是旧帖，收入未经独立核实。模型离线时可使用已准备好的卡片，网络异常时可使用本地历史材料。任务不发送推送。
+[任务入口](/Users/huapingyu/知涧2.0/daily-money.zsh)执行[采集程序](/Users/huapingyu/知涧2.0/zhijian/money.py)。仅选 X 亲历案例，不限 AI。三项均须有原推证据，质量优先于 API 成本，无合格案例不补位。通过 Thread Reader 发现近 30 天的公开串推。任务环境有 X_BEARER_TOKEN 时另查 X 近期搜索。Qwen 提取中文要点并复核，程序逐项匹配原文。仅投递给指定读者。旧 HN 保留在全部动态。
 
 配置在[用户登录任务](/Users/huapingyu/Library/LaunchAgents/local.zhijian.money.plist)，日志见[运行记录](/Users/huapingyu/知涧2.0/evidence/money-daily/schedule.log)。已安装的任务无需重复安装。停用可执行 `launchctl bootout gui/$(id -u)/local.zhijian.money`，并移走该配置以免下次登录重新加载。恢复时将配置放回并执行 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.zhijian.money.plist`。恢复数据库后需确认任务指定的本机用户编号仍对应同一读者。
 
