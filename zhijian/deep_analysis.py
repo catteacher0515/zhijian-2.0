@@ -11,7 +11,7 @@ from sqlalchemy import text
 from .db import ROOT, engine
 
 PROMPT = Path(__file__).with_name("analysis_prompt.txt").read_text()
-MODEL = "deepseek-v4-pro"
+MODEL = "deepseek-flash"
 CACHE = ROOT / "evidence" / "dsauto"
 VERSION = "ds1300-v1"
 

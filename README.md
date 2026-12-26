@@ -6,7 +6,7 @@
 
 [赚钱方式](http://127.0.0.1:8788/?topic=money)按收录时间排序，原帖日期单独标注。登录用户的 macOS LaunchAgent 每日 08:00 运行，中午 12:00、晚上 19:00 和 08:00 后登录时检查是否需要补充。时区按本机东八区。每天最多新增 3 条，内容不足就少发。Mac 需要登录并联网，必要时会启动 Docker Desktop 和知涧。任务不会唤醒关机的电脑。
 
-[任务入口](/Users/huapingyu/知涧2.0/daily-money.zsh)执行[采集程序](/Users/huapingyu/知涧2.0/zhijian/money.py)。仅选 X 亲历案例，不限 AI。三项均须有原推证据，质量优先于 API 成本，无合格案例不补位。通过 Thread Reader 发现近 30 天的公开串推。用已登录的 Chrome 搜索 X 公开帖子并只读核对全文。可将同一作者同一产品的多条原推合并，按 [样例](/Users/huapingyu/知涧2.0/evidence/xsearch/cards.json) 整理 JSON 数组。每项含 url、quote、text，同一链接使用同一段连续原文。运行 `.venv/bin/python -m zhijian.xreview 输入路径 --owner 4` 私有投递。导入程序检查作者、链接与引文格式，原文真实性及产品归属由搜索时核实。无需 X 官方 API。本机通过 ZHIJIAN_ANALYSIS_KEY 调用 DeepSeek V4 Pro，筛选可另设 ZHIJIAN_DEEPSEEK_API_KEY。模型提取中文要点并复核，程序逐项匹配原文。仅投递给指定读者。旧 HN 保留在全部动态。
+[任务入口](/Users/huapingyu/知涧2.0/daily-money.zsh)执行[采集程序](/Users/huapingyu/知涧2.0/zhijian/money.py)。仅选 X 亲历案例，不限 AI。三项均须有原推证据，质量优先于 API 成本，无合格案例不补位。通过 Thread Reader 发现近 30 天的公开串推。用已登录的 Chrome 搜索 X 公开帖子并只读核对全文。可将同一作者同一产品的多条原推合并，按 [样例](/Users/huapingyu/知涧2.0/evidence/xsearch/cards.json) 整理 JSON 数组。每项含 url、quote、text，同一链接使用同一段连续原文。运行 `.venv/bin/python -m zhijian.xreview 输入路径 --owner 4` 私有投递。导入程序检查作者、链接与引文格式，原文真实性及产品归属由搜索时核实。无需 X 官方 API。本机通过 ZHIJIAN_ANALYSIS_KEY 调用 DeepSeek Flash，筛选可另设 ZHIJIAN_DEEPSEEK_API_KEY。模型提取中文要点并复核，程序逐项匹配原文。仅投递给指定读者。旧 HN 保留在全部动态。
 
 配置在[用户登录任务](/Users/huapingyu/Library/LaunchAgents/local.zhijian.money.plist)，日志见[运行记录](/Users/huapingyu/知涧2.0/evidence/money-daily/schedule.log)。已安装的任务无需重复安装。停用可执行 `launchctl bootout gui/$(id -u)/local.zhijian.money`，并移走该配置以免下次登录重新加载。恢复时将配置放回并执行 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.zhijian.money.plist`。恢复数据库后需确认任务指定的本机用户编号仍对应同一读者。
 

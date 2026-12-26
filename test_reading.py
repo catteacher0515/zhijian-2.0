@@ -412,7 +412,7 @@ def test_deepseek_original(monkeypatch):
 
     def reply(request):
         body = money.json.loads(request.content)
-        assert body["model"] == "deepseek-v4-pro"
+        assert body["model"] == "deepseek-flash"
         assert "1300" in body["messages"][0]["content"]
         assert "max_tokens" not in body
         return httpx.Response(

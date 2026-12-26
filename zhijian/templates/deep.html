@@ -1,7 +1,7 @@
 {% set main,personal=sections(r.notes.markdown) %}
 <div class="case">
 {% if r.focus.proof %}<p class="result">{{r.focus.proof.price.text}} {{r.focus.proof.sales.text}}</p>{% endif %}
-<small>DeepSeek V4 Pro · 作者自述与模型分析 · 仅自己可见</small>
+<small>{{r.notes.model or "DeepSeek"}} · 作者自述与模型分析 · 仅自己可见</small>
 <details><summary>商业拆解 <span>展开阅读</span></summary>
 <div class="analysis">{{main}}</div>
 {% if r.focus.proof %}{% for k,label in [('channel','获客'),('price','收费'),('sales','收入')] %}

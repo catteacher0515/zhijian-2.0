@@ -137,7 +137,7 @@ async def ask(client, system, body, schema="json"):
         "https://api.deepseek.com/chat/completions",
         headers={"Authorization": "Bearer " + key},
         json={
-            "model": "deepseek-v4-pro",
+            "model": "deepseek-flash",
             "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": system},
