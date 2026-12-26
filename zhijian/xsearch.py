@@ -31,6 +31,7 @@ async def browser(p, visible=False):
     return await p.chromium.launch_persistent_context(
         str(PROFILE),
         channel="chrome",
+        ignore_default_args=["--use-mock-keychain", "--password-store=basic"],
         headless=False,
         args=[] if visible else ["--start-minimized"],
     )
