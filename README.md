@@ -1,5 +1,7 @@
 # 知涧 2.0 · 本地阅读版
 
+[项目定位、独立运行原则与四类机会](/Users/huapingyu/知涧2.0/AGENTS.md)
+
 独立 Python 项目。采集 AIHOT 精选与全部动态两份公开 RSS，暂停直接采集 GitHub、OpenAI 和 Hugging Face，原有内容仍在全部动态，未导入旧版。Web 只监听本机 8788。PostgreSQL 17 使用独立的 zhijian-v2 Docker Compose 卷和本机 55438 端口。不要删除数据卷或随意重新生成 .env。
 
 ## 赚钱方式的每日更新
