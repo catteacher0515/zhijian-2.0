@@ -451,3 +451,20 @@ def test_watch_rotation():
                 assert q.startswith(f"from:{a} ")
                 seen.add(a)
     assert seen == set(WATCH)
+
+
+def test_demand_scope(tmp_path, monkeypatch):
+    from zhijian import demand
+
+    monkeypatch.setattr(demand, "BASE", tmp_path)
+    url = "https://www.upwork.com/freelance-jobs/apply/Excel_~022133249624120949033/"
+    assert list(
+        demand.extract(
+            [
+                (url + "?q=foo", "Upwork\nExcel", "Upwork\nExcel\nMerge"),
+                ("https://example.org/" + url, "Bad", "x"),
+            ]
+        )
+    ) == [("022133249624120949033", url, "Excel", "Merge")]
+    (tmp_path / "leads-4.json").write_text('{"jobs":[1]}')
+    assert demand.read(4)["jobs"] == [1] and not demand.read(5)["jobs"]

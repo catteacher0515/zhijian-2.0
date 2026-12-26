@@ -4,13 +4,17 @@
 
 独立 Python 项目。采集 AIHOT 精选与全部动态两份公开 RSS，暂停直接采集 GitHub、OpenAI 和 Hugging Face，原有内容仍在全部动态，未导入旧版。Web 只监听本机 8788。PostgreSQL 17 使用独立的 zhijian-v2 Docker Compose 卷和本机 55438 端口。不要删除数据卷或随意重新生成 .env。
 
+## 发现需求
+
+[私人线索](http://127.0.0.1:8788/?topic=demand)与每天 10 点的本机任务共用入口。独立 Chrome 通过 Yahoo 搜索 Upwork 公开索引，不使用 Upwork 登录信息，不投标。按职位编号去重，按读者分别在本机保存最近 150 条。首次发现时间不等于发布时间，搜索摘要不能证明仍可申请。检索失败保留已有结果。AIHOT 继续供给分类，首页按标题优先保留实测、视频玩法、创作与变现。
+
 ## 赚钱方式的每日更新
 
 [赚钱方式](http://127.0.0.1:8788/?topic=money)按收录时间排序，原帖日期单独标注。登录用户的 macOS LaunchAgent 每日 10:00 运行一次。时区按本机东八区。每天最多新增 3 条，内容不足就少发。Mac 需要登录并联网，必要时会启动 Docker Desktop 和知涧。任务不会唤醒关机的电脑。
 
 每天 10 点保留两组通用搜索，另从[希平名单初筛](/Users/huapingyu/知涧2.0/evidence/xiping/筛选.md)入选的六人中轮查两人，三天覆盖一次。只检查近 30 天公开原帖，按账号核对来源。
 
-[任务入口](/Users/huapingyu/知涧2.0/daily-money.zsh)执行[采集程序](/Users/huapingyu/知涧2.0/zhijian/money.py)。仅选 X 亲历案例，不限 AI。三项均须有原推证据，质量优先于 API 成本，无合格案例不补位。通过 Thread Reader 发现近 30 天的公开串推。首次打开[登录知涧X](/Users/huapingyu/知涧2.0/登录知涧X.command)，在专用 Chrome 手动登录 X，看到首页后在该窗口按 ⌘Q 退出，等待知涧验证。每天 10 点用本机 Chrome 搜索近 30 天的中英文公开帖子，按原帖链接检查单帖正文，再由 Flash 审核。会话失效需重新登录。以下为手动导入路径。可将同一作者同一产品的多条原推合并，按 [样例](/Users/huapingyu/知涧2.0/evidence/xsearch/cards.json) 整理 JSON 数组。每项含 url、quote、text，同一链接使用同一段连续原文。运行 `.venv/bin/python -m zhijian.xreview 输入路径 --owner 4` 私有投递。导入程序检查作者、链接与引文格式，原文真实性及产品归属由搜索时核实。无需 X 官方 API。本机通过 ZHIJIAN_ANALYSIS_KEY 调用 DeepSeek Flash，筛选可另设 ZHIJIAN_DEEPSEEK_API_KEY。模型提取中文要点并复核，程序逐项匹配原文。仅投递给指定读者。旧 HN 保留在全部动态。
+[任务入口](/Users/huapingyu/知涧2.0/daily-money.zsh)执行[采集程序](/Users/huapingyu/知涧2.0/zhijian/money.py)。仅选 X 亲历案例，不限 AI。三项均须有原推证据，质量优先于 API 成本，无合格案例不补位。Thread Reader 默认暂停，保留历史。首次打开[登录知涧X](/Users/huapingyu/知涧2.0/登录知涧X.command)，在专用 Chrome 手动登录 X，看到首页后在该窗口按 ⌘Q 退出，等待知涧验证。每天 10 点用本机 Chrome 搜索近 30 天的中英文公开帖子，按原帖链接检查单帖正文，再由 Flash 审核。会话失效需重新登录。以下为手动导入路径。可将同一作者同一产品的多条原推合并，按 [样例](/Users/huapingyu/知涧2.0/evidence/xsearch/cards.json) 整理 JSON 数组。每项含 url、quote、text，同一链接使用同一段连续原文。运行 `.venv/bin/python -m zhijian.xreview 输入路径 --owner 4` 私有投递。导入程序检查作者、链接与引文格式，原文真实性及产品归属由搜索时核实。无需 X 官方 API。本机通过 ZHIJIAN_ANALYSIS_KEY 调用 DeepSeek Flash，筛选可另设 ZHIJIAN_DEEPSEEK_API_KEY。模型提取中文要点并复核，程序逐项匹配原文。仅投递给指定读者。旧 HN 保留在全部动态。
 
 配置在[用户登录任务](/Users/huapingyu/Library/LaunchAgents/local.zhijian.money.plist)，日志见[运行记录](/Users/huapingyu/知涧2.0/evidence/money-daily/schedule.log)。已安装的任务无需重复安装。停用可执行 `launchctl bootout gui/$(id -u)/local.zhijian.money`，并移走该配置以免下次登录重新加载。恢复时将配置放回并执行 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.zhijian.money.plist`。恢复数据库后需确认任务指定的本机用户编号仍对应同一读者。
 

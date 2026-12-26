@@ -14,6 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .business import sections
 from .db import ROOT, engine
+from .demand import read as read_leads
 from .editor import add_fact, publish
 from .feeds import FEEDS
 from .focus import CHANNELS, TOPICS
@@ -223,6 +224,10 @@ async def page_data(c, view, source, before, day, owner=None, topic=""):
                 (r.focus->>'topic'='money' AND r.title ~ '创作|作品|做出|做了个|独立开发'))""")
             elif topic:
                 conditions.append("r.focus->>'topic'=:topic")
+            else:
+                conditions.append("""(a.source NOT IN ('hot','stream') OR
+                    r.focus->>'byline' LIKE '%卡兹克%' OR
+                    r.title ~ '创作|玩法|实测|亲测|教程|复刻|复原|作品|做出|做了个|首单|变现|赚钱|拍电影|视频生成|生成视频|剪辑|配音|口播|分镜|动画|开源工具|免费工具')""")
         if source:
             conditions.append("a.source=:s")
         if before:
@@ -296,7 +301,7 @@ async def index(
         raise HTTPException(403)
     if source and view == "focus":
         view = "feed"
-    if topic and topic not in TOPICS:
+    if topic and topic not in TOPICS and topic != "demand":
         raise HTTPException(404)
     if view not in ("focus", "events", "daily", "feed", "review") or (
         source and source not in FEEDS
@@ -323,7 +328,14 @@ async def index(
                WHERE a.source='xmoney' AND owner_id=:owner AND NOT EXISTS (SELECT 1 FROM money_notes n WHERE n.revision_id=p.revision_id AND n.owner_id=:owner AND n.notes->>'excluded'='true') AND (visible_at AT TIME ZONE 'Asia/Taipei')::date=:today"""),
                 {"owner": user.id, "today": today},
             )
-        rows, next_id = await page_data(c, view, source, before, day, user.id, topic)
+        if topic == "demand" and view != "focus":
+            raise HTTPException(404)
+        if topic == "demand":
+            rows, next_id = [], None
+        else:
+            rows, next_id = await page_data(
+                c, view, source, before, day, user.id, topic
+            )
         sources = (
             (
                 await c.execute(
@@ -345,6 +357,7 @@ async def index(
             "view": view,
             "today": today,
             "deliveries": deliveries,
+            "leads": read_leads(user.id) if topic == "demand" else None,
             "topic": topic,
             "source": source,
             "sources": sources,

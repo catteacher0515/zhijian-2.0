@@ -200,6 +200,8 @@ async def discover(client, now, folder, stats, known):
     except (Error, OSError, ValueError, OverflowError) as exc:
         stats["errors"].append("X search " + type(exc).__name__)
 
+    if os.getenv("ZHIJIAN_THREADREADER") != "1":
+        return
     seen = set()
     for author in [*AUTHORS, "最新串推"]:
         try:
