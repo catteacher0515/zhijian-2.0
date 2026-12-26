@@ -343,7 +343,8 @@ def test_x_proof():
 
 
 @pytest.mark.parametrize("approved", [True, False])
-def test_money_review(approved):
+def test_money_review(approved, monkeypatch):
+    monkeypatch.setenv("ZHIJIAN_DEEPSEEK_API_KEY", "mock")
     posts = {
         "1265176881982308353": "$2063 revenue",
         "2": "Twitter drove 25% of traffic",
@@ -363,7 +364,15 @@ def test_money_review(approved):
 
     def mock(request):
         return httpx.Response(
-            200, json={"message": {"content": money.json.dumps(next(answers))}}
+            200,
+            json={
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": money.json.dumps(next(answers))},
+                    }
+                ]
+            },
         )
 
     async def check():

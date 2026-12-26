@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import html
 import json
+import os
 import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -121,23 +122,31 @@ def card(name, posts, out):
 
 
 async def ask(client, system, body, schema="json"):
+    key = os.getenv("ZHIJIAN_DEEPSEEK_API_KEY")
+    if not key:
+        raise ValueError("Daily model disabled")
+    if isinstance(schema, dict):
+        system += "\n按以下 JSON Schema 输出 JSON：" + json.dumps(
+            schema, ensure_ascii=False
+        )
     res = await client.post(
-        "http://127.0.0.1:11434/api/chat",
+        "https://api.deepseek.com/chat/completions",
+        headers={"Authorization": "Bearer " + key},
         json={
-            "model": "qwen2.5:latest",
-            "stream": False,
-            "format": schema,
+            "model": "deepseek-v4-pro",
+            "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": body},
             ],
-            "options": {"temperature": 0, "num_ctx": 5600, "num_predict": 650},
-            "keep_alive": "3m",
         },
-        timeout=90,
+        timeout=300,
     )
     res.raise_for_status()
-    answer = json.loads(res.json()["message"]["content"])
+    choice = res.json()["choices"][0]
+    if choice["finish_reason"] != "stop":
+        raise ValueError("Incomplete generation")
+    answer = json.loads(choice["message"]["content"])
     if not isinstance(answer, dict):
         raise TypeError("format")
     return answer
