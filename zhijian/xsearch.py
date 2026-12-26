@@ -37,16 +37,42 @@ async def browser(p, visible=False):
 
 
 async def login():
+    PROFILE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if (PROFILE / "SingletonLock").is_symlink():
+        raise SystemExit("请先退出知涧专用 Chrome，再重新打开登录入口。")
+    print(
+        "在专用 Chrome 登录 X。看到首页后，在该窗口按 ⌘Q 退出专用 Chrome，知涧会检查登录状态。",
+        flush=True,
+    )
+    proc = await asyncio.create_subprocess_exec(
+        "/usr/bin/open",
+        "-n",
+        "-W",
+        "-a",
+        "Google Chrome",
+        "--args",
+        f"--user-data-dir={PROFILE}",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "https://x.com/",
+    )
+    if await proc.wait():
+        raise SystemExit("未能打开 Chrome")
     async with async_playwright() as p:
-        ctx = await browser(p, True)
+        ctx = await browser(p)
         try:
             page = ctx.pages[0]
             await page.goto("https://x.com/", wait_until="domcontentloaded")
             await page.locator('[data-testid="AppTabBar_Home_Link"]').first.wait_for(
-                timeout=900000
+                timeout=20000
             )
             READY.touch()
             print("知涧 X 登录完成")
+        except Error:
+            READY.unlink(missing_ok=True)
+            raise SystemExit(
+                "未确认 X 登录，请检查网络和专用窗口的登录状态。"
+            ) from None
         finally:
             await ctx.close()
 
