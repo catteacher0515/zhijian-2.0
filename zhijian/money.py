@@ -191,7 +191,15 @@ async def deliver(c, owner, articles, day):
     return count
 
 
-async def discover(client, now, folder, stats):
+async def discover(client, now, folder, stats, known):
+    from .xsearch import Error, search
+
+    try:
+        async for candidate in search(now, stats, known):
+            yield candidate
+    except (Error, OSError, ValueError, OverflowError) as exc:
+        stats["errors"].append("X search " + type(exc).__name__)
+
     seen = set()
     for author in [*AUTHORS, "最新串推"]:
         try:
@@ -302,7 +310,7 @@ async def collect_cases(owner):
             )
         )
     async with httpx.AsyncClient(timeout=12) as client:
-        async for name, posts in discover(client, now, folder, stats):
+        async for name, posts in discover(client, now, folder, stats, known):
             n = next(iter(posts))
             done = folder / (n + ".done")
             if "https://x.com/i/status/" + n in known or done.exists():
