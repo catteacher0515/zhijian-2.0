@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from zhijian import business, db, money, web, worker
+from zhijian import business, db, deep_analysis, money, web, worker
 from zhijian.editor import publish
 from zhijian.feeds import canonical, download, parse
 
@@ -51,7 +51,7 @@ def test_postgres(monkeypatch, tmp_path):
             root.url, connect_args={"server_settings": {"search_path": schema}}
         )
         try:
-            for module in (db, web, worker, business):
+            for module in (db, web, worker, deep_analysis):
                 monkeypatch.setattr(module, "engine", isolated)
             await db.init()
             await check(isolated, monkeypatch)
@@ -213,7 +213,11 @@ async def check(engine, monkeypatch):
                         "topic": "money",
                         "handle": "test",
                         "proof": {
-                            k: {"text": "示例", "url": "https://x.com/test/status/1"}
+                            k: {
+                                "text": "示例",
+                                "quote": "sale",
+                                "url": "https://x.com/test/status/1",
+                            }
                             for k in money.RULES
                         },
                     },
@@ -230,36 +234,29 @@ async def check(engine, monkeypatch):
         async def offline(*args):
             raise httpx.ConnectError("offline")
 
-        await business.enrich(owner, offline)
+        monkeypatch.setenv("ZHIJIAN_ANALYSIS_KEY", "test")
+        monkeypatch.setattr(deep_analysis, "CACHE", worker.ROOT)
+        monkeypatch.setattr(deep_analysis, "produce", offline)
+        await deep_analysis.enrich(owner)
         async with engine.connect() as c:
             rows, _ = await web.page_data(c, "focus", "", 0, None, owner, "money")
             assert len(rows) == 3 and not any(r.notes for r in rows)
+        calls = []
 
-        async def model(client, prompt, body, schema):
-            if "候选" in body:
-                return {"buyer": True, "cost": False, "personal": True}
+        async def model(client, source, title, materials):
+            calls.append(title)
             return {
-                "buyer": "可能是手动整理订单的卖家",
-                "cost": "开发和维护会产生费用",
-                "personal": "私人建议只给指定读者",
-                "edge": "虚构利润率达到了99%",
+                "version": deep_analysis.VERSION,
+                "markdown": "## 七问\n收入 $99\n## 个人启发\n私人建议",
             }
 
-        profile = worker.ROOT / "evidence" / "money-daily"
-        profile.mkdir(parents=True, exist_ok=True)
-        (profile / f"profile-{owner}.txt").write_text("视频制作")
-        monkeypatch.setattr(business, "ROOT", worker.ROOT)
-        await business.enrich(owner, model)
+        monkeypatch.setattr(deep_analysis, "produce", model)
+        await deep_analysis.enrich(owner)
+        await deep_analysis.enrich(owner)
+        assert len(calls) == 3
         async with engine.connect() as c:
             rows, _ = await web.page_data(c, "focus", "", 0, None, owner, "money")
-            assert all(
-                r.notes
-                == {
-                    "buyer": "可能是手动整理订单的卖家",
-                    "personal": "私人建议只给指定读者",
-                }
-                for r in rows
-            )
+            assert all("私人建议" in r.notes["markdown"] for r in rows)
             others, _ = await web.page_data(c, "feed", "", 0, None, owner + 1)
             assert not any(r.notes for r in others)
         for path in [
@@ -399,3 +396,41 @@ def test_x_review_links():
     row["price"]["url"] = proof["url"].replace("/demo/", "/another/")
     with pytest.raises(ValueError, match="one X author"):
         reviewed(row)
+
+
+def test_deep_sections():
+    main, private = business.sections(
+        "## 信息卡\n<script>alert()</script>\n![t](https://example.com/image)\n## 个人启发\n独立建议"
+    )
+    assert "<script>" not in main and "<img" not in main
+    assert "独立建议" not in main and "独立建议" in private
+
+
+def test_deepseek_original(monkeypatch):
+    monkeypatch.setenv("ZHIJIAN_ANALYSIS_KEY", "dummy")
+    original = "## 七问\n" + "成本和收入 $99。" * 200 + "\n## 个人启发\n原样保留"
+
+    def reply(request):
+        body = money.json.loads(request.content)
+        assert body["model"] == "deepseek-v4-pro"
+        assert "1300" in body["messages"][0]["content"]
+        assert "max_tokens" not in body
+        return httpx.Response(
+            200,
+            json={
+                "model": body["model"],
+                "usage": {},
+                "choices": [
+                    {"finish_reason": "stop", "message": {"content": original}}
+                ],
+            },
+        )
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
+            result = await deep_analysis.produce(
+                client, "xmoney", "案例", {"url": "原文"}
+            )
+            assert result["markdown"] == original
+
+    asyncio.run(run())

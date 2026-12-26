@@ -2,7 +2,21 @@
 name = "zhijian"
 version = "0.1.0"
 requires-python = ">=3.12,<3.14"
-dependencies = ["fastapi", "uvicorn", "httpx", "sqlalchemy[asyncio]>=2,<3", "asyncpg", "feedparser", "apscheduler>=3.10,<4", "jinja2", "python-dotenv", "itsdangerous", "python-multipart", "argon2-cffi"]
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "httpx",
+    "sqlalchemy[asyncio]>=2,<3",
+    "asyncpg",
+    "feedparser",
+    "apscheduler>=3.10,<4",
+    "jinja2",
+    "python-dotenv",
+    "itsdangerous",
+    "python-multipart",
+    "argon2-cffi",
+    "markdown-it-py>=4.4.0",
+]
 [dependency-groups]
 dev = ["pytest","ruff"]
 

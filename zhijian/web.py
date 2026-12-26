@@ -12,6 +12,7 @@ from sqlalchemy import text
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .business import sections
 from .db import ROOT, engine
 from .editor import add_fact, publish
 from .feeds import FEEDS
@@ -29,7 +30,11 @@ templates = Jinja2Templates(directory=ROOT / "zhijian/templates")
 tz = ZoneInfo("Asia/Taipei")
 ph = PasswordHasher()
 templates.env.globals.update(
-    feeds=FEEDS, topics=TOPICS, active=CHANNELS, local=lambda t: t.astimezone(tz)
+    sections=sections,
+    feeds=FEEDS,
+    topics=TOPICS,
+    active=CHANNELS,
+    local=lambda t: t.astimezone(tz),
 )
 
 
@@ -201,7 +206,9 @@ async def page_data(c, view, source, before, day, owner=None, topic=""):
                 "(p.display_time AT TIME ZONE 'Asia/Taipei')::date,(r.focus->>'handle' IS NOT NULL),"
                 + order
             )
-            conditions.append("r.focus IS NOT NULL AND a.source<>'hn'")
+            conditions.append(
+                "r.focus IS NOT NULL AND a.source<>'hn' AND (m.notes->>'excluded') IS DISTINCT FROM 'true'"
+            )
             if topic == "money":
                 order = "p.visible_at,p.display_time,p.article_id"
                 conditions.append(
@@ -228,7 +235,7 @@ async def page_data(c, view, source, before, day, owner=None, topic=""):
                 await c.execute(
                     text(
                         """SELECT p.article_id,p.revision_id,b.verdict,a.original_url,a.source,r.focus,r.title,r.excerpt,z.title zh_title,z.summary zh_summary,r.published,p.display_time,p.visible_at,p.owner_id,m.notes
-          FROM publications p LEFT JOIN money_notes m ON m.revision_id=p.revision_id AND m.owner_id=:owner AND p.owner_id=m.owner_id JOIN articles a ON a.id=p.article_id JOIN revisions r ON r.id=p.revision_id LEFT JOIN chinese_editions z ON z.revision_id=r.id LEFT JOIN read_feedback b ON b.revision_id=p.revision_id AND b.owner_id=:owner AND b.article_id=p.article_id"""
+          FROM publications p LEFT JOIN money_notes m ON m.revision_id=p.revision_id AND m.owner_id=:owner AND (p.owner_id=m.owner_id OR p.owner_id IS NULL) JOIN articles a ON a.id=p.article_id JOIN revisions r ON r.id=p.revision_id LEFT JOIN chinese_editions z ON z.revision_id=r.id LEFT JOIN read_feedback b ON b.revision_id=p.revision_id AND b.owner_id=:owner AND b.article_id=p.article_id"""
                         + where
                         + f" ORDER BY ({order}) DESC LIMIT 16"
                     ),
@@ -313,7 +320,7 @@ async def index(
         if topic == "money":
             deliveries = await c.scalar(
                 text("""SELECT count(*) FROM publications p JOIN articles a ON a.id=p.article_id
-               WHERE a.source='xmoney' AND owner_id=:owner AND (visible_at AT TIME ZONE 'Asia/Taipei')::date=:today"""),
+               WHERE a.source='xmoney' AND owner_id=:owner AND NOT EXISTS (SELECT 1 FROM money_notes n WHERE n.revision_id=p.revision_id AND n.owner_id=:owner AND n.notes->>'excluded'='true') AND (visible_at AT TIME ZONE 'Asia/Taipei')::date=:today"""),
                 {"owner": user.id, "today": today},
             )
         rows, next_id = await page_data(c, view, source, before, day, user.id, topic)

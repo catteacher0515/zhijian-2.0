@@ -12,8 +12,8 @@ from zoneinfo import ZoneInfo
 import httpx
 from sqlalchemy import text
 
-from .business import enrich
 from .db import ROOT, engine
+from .deep_analysis import enrich
 from .worker import ingest
 
 TZ = ZoneInfo("Asia/Taipei")
@@ -93,6 +93,10 @@ def card(name, posts, out):
             r"\b(paid|paying|bought|purchased)\b|付费|付款|购买", q, re.IGNORECASE
         ):
             raise ValueError("unsupported conversion")
+        if k == "price" and re.search(
+            "未明确提及收费|未披露收费方式|没有收费信息", desc
+        ):
+            raise ValueError("missing pricing")
         if k == "sales" and not re.search(r"[1-9]", desc):
             raise ValueError("missing amount")
         if k == "sales" and not re.search(
@@ -122,7 +126,7 @@ def card(name, posts, out):
 
 
 async def ask(client, system, body, schema="json"):
-    key = os.getenv("ZHIJIAN_DEEPSEEK_API_KEY")
+    key = os.getenv("ZHIJIAN_DEEPSEEK_API_KEY") or os.getenv("ZHIJIAN_ANALYSIS_KEY")
     if not key:
         raise ValueError("Daily model disabled")
     if isinstance(schema, dict):
@@ -154,7 +158,7 @@ async def ask(client, system, body, schema="json"):
 
 async def remaining(c, owner, day):
     n = await c.scalar(
-        text("""SELECT count(*) FROM publications p JOIN articles a ON a.id=p.article_id WHERE a.source='xmoney' AND owner_id=:owner AND
+        text("""SELECT count(*) FROM publications p JOIN articles a ON a.id=p.article_id WHERE a.source='xmoney' AND owner_id=:owner AND NOT EXISTS (SELECT 1 FROM money_notes n WHERE n.revision_id=p.revision_id AND n.owner_id=:owner AND n.notes->>'excluded'='true') AND
  (visible_at AT TIME ZONE 'Asia/Taipei')::date=:day"""),
         {"owner": owner, "day": day},
     )
@@ -272,8 +276,10 @@ async def select(client, name, posts):
 
 
 async def run(owner):
-    await collect_cases(owner)
-    await enrich(owner, ask)
+    try:
+        await collect_cases(owner)
+    finally:
+        await enrich(owner)
 
 
 async def collect_cases(owner):
