@@ -98,7 +98,25 @@ async def original(page, path):
         .first
     )
     body = tweet.locator('[data-testid="tweetText"]')
-    await body.first.wait_for(timeout=8000)
+    rich = tweet.locator('[data-testid="twitterArticleRichTextView"]').first
+    await tweet.locator(
+        '[data-testid="twitterArticleRichTextView"], [data-testid="tweetText"]'
+    ).first.wait_for(timeout=12000)
+    if await tweet.locator('[data-testid="twitterArticleReadView"]').count():
+        await rich.wait_for(timeout=10000)
+        title = await tweet.locator(
+            '[data-testid="twitter-article-title"]'
+        ).first.inner_text()
+        content = await rich.evaluate("""node => {
+            const copy = node.cloneNode(true);
+            copy.querySelectorAll('article, [data-testid="tweet"], [data-testid="tweetText"], [data-testid="card.wrapper"], [role="article"]').forEach(el => el.remove());
+            copy.querySelectorAll('br').forEach(el => el.replaceWith('\\n'));
+            copy.querySelectorAll('div,p,li,h1,h2,h3,blockquote').forEach(el => el.append('\\n'));
+            return copy.textContent.replace(/\\n+/g,'\\n').trim()
+        }""")
+        if content:
+            return title.strip() + "\n" + content
+        return
     if (
         await body.count() != 1
         or await tweet.locator('[data-testid="tweet-text-show-more-link"]').count()
@@ -162,8 +180,10 @@ async def search(now, stats, known):
                         if body:
                             stats["x_read"] = stats.get("x_read", 0) + 1
                             yield name, {n: body}
-                    except Error:
-                        stats["errors"].append(n + " unavailable")
+                        else:
+                            stats["errors"].append(n + " ambiguous or truncated")
+                    except Error as exc:
+                        stats["errors"].append(n + " " + type(exc).__name__)
         finally:
             await ctx.close()
 

@@ -228,7 +228,8 @@ async def discover(client, now, folder, stats, known):
 
 async def select(client, name, posts):
     body = json.dumps(dict(enumerate(posts.values(), 1)), ensure_ascii=False)
-    if len(body) > 10500 or not all(
+    limit = 22000 if len(posts) == 1 else 10500
+    if len(body) > limit or not all(
         re.search(p, body, re.IGNORECASE) for p in RULES.values()
     ):
         return
