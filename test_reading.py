@@ -434,3 +434,20 @@ def test_deepseek_original(monkeypatch):
             assert result["markdown"] == original
 
     asyncio.run(run())
+
+
+def test_watch_rotation():
+    from datetime import date, timedelta
+
+    from zhijian.xsearch import WATCH, plan
+
+    seen = set()
+    assert len(set(WATCH)) == len(WATCH)
+    for n in range((len(WATCH) + 1) // 2):
+        jobs = list(plan(date(2026, 12, 26) + timedelta(days=n)))
+        assert sum(a is None for a, _ in jobs) == 2
+        for a, q in jobs:
+            if a:
+                assert q.startswith(f"from:{a} ")
+                seen.add(a)
+    assert seen == set(WATCH)

@@ -26,6 +26,27 @@ QUERIES = [
 ]
 
 
+# Rotate single-author searches so popular accounts cannot crowd out smaller ones.
+WATCH = (
+    "kongge_space",
+    "Mileson07",
+    "axichuhai",
+    "JiangK82705",
+    "xionghuanwei",
+    "xiaomanhedy",
+)
+SIGNALS = "(收入 OR 首单 OR 营收 OR 订单 OR 获客 OR 付费 OR 成交 OR 回款 OR 定价 OR 接单 OR 收款 OR 复盘 OR 佣金 OR 赚了 OR 带货 OR 分成 OR 广告费 OR 商单 OR 转化)"
+
+
+def plan(day):
+    start = day.toordinal() * 2
+    for offset in range(min(2, len(WATCH))):
+        author = WATCH[(start + offset) % len(WATCH)]
+        yield author, f"from:{author} {SIGNALS}"
+    for term in QUERIES[day.toordinal() % len(QUERIES)]:
+        yield None, term
+
+
 async def browser(p, visible=False):
     PROFILE.mkdir(mode=0o700, parents=True, exist_ok=True)
     return await p.chromium.launch_persistent_context(
@@ -85,7 +106,7 @@ async def links(page):
     return list(
         dict.fromkeys(
             u
-            for u in urls
+            for u in (path.removesuffix("/history") for path in urls if path)
             if u and re.fullmatch(r"/[A-Za-z0-9_]{1,15}/status/[0-9]{15,20}", u)
         )
     )
@@ -94,7 +115,9 @@ async def links(page):
 async def original(page, path):
     tweet = (
         page.locator('article[data-testid="tweet"]')
-        .filter(has=page.locator(f'a[href="{path}"] time'))
+        .filter(
+            has=page.locator(f'a[href="{path}"] time, a[href="{path}/history"] time')
+        )
         .first
     )
     body = tweet.locator('[data-testid="tweetText"]')
@@ -137,7 +160,7 @@ async def search(now, stats, known):
             page = await ctx.new_page()
             detail = await ctx.new_page()
             seen = set()
-            for term in QUERIES[now.date().toordinal() % len(QUERIES)]:
+            for author, term in plan(now.date()):
                 q = (
                     term
                     + " -filter:retweets since:"
@@ -156,12 +179,19 @@ async def search(now, stats, known):
                         '[data-testid="AppTabBar_Home_Link"]'
                     ).first.wait_for(timeout=5000)
                     paths = await links(page)
+                    if author:
+                        paths = [
+                            path
+                            for path in paths
+                            if path.split("/")[1].lower() == author.lower()
+                        ]
+                        stats.setdefault("watched", {})[author] = len(paths)
                     stats["online"] += 1
                     stats["x_hits"] = stats.get("x_hits", 0) + len(paths)
                 except Error:
                     stats["errors"].append("X search unavailable or signed out")
                     continue
-                for path in paths[:8]:
+                for path in paths[: 4 if author else 8]:
                     _, name, _, n = path.split("/")
                     if (
                         n in seen
