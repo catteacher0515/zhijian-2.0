@@ -207,18 +207,19 @@ async def main():
     if args.once:
         await cycle(True)
     else:
-        scheduler = AsyncIOScheduler()
+        scheduler = AsyncIOScheduler(timezone="Asia/Taipei")
         # A slow feed must not delay the other sources' next poll.
         for source in CHANNELS:
             scheduler.add_job(
                 poll_source,
-                "interval",
+                "cron",
                 args=[source],
                 id=source,
-                minutes=1,
+                hour="10,22",
+                minute=0,
+                misfire_grace_time=3600,
                 max_instances=1,
                 coalesce=True,
-                next_run_time=datetime.now(UTC),
             )
         scheduler.start()
         await asyncio.Event().wait()

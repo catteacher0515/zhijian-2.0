@@ -33,8 +33,8 @@ def install(owner):
     config = {
         "Label": LABEL,
         "ProgramArguments": ["/bin/zsh", str(ROOT / "daily-money.zsh"), str(owner)],
-        "StartCalendarInterval": [{"Hour": h, "Minute": 0} for h in (8, 12, 19)],
-        "RunAtLoad": True,
+        "StartCalendarInterval": [{"Hour": 10, "Minute": 0}],
+        "RunAtLoad": False,
         "WorkingDirectory": str(ROOT),
         "ProcessType": "Background",
         "StandardOutPath": str(log),
