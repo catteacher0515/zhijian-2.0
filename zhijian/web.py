@@ -12,6 +12,7 @@ from sqlalchemy import text
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from . import upwork
 from .business import sections
 from .db import ROOT, engine
 from .demand import read as read_leads
@@ -357,6 +358,7 @@ async def index(
             "view": view,
             "today": today,
             "deliveries": deliveries,
+            "connected": bool(upwork.org(user.id)) if topic == "demand" else False,
             "leads": read_leads(user.id) if topic == "demand" else None,
             "topic": topic,
             "source": source,
@@ -365,3 +367,25 @@ async def index(
             "days": days,
         },
     )
+
+
+@app.post("/upwork/search")
+async def upwork_search(
+    request: Request,
+    term: str = Form(max_length=120),
+    mode: str = Form("title"),
+    user=Depends(current),
+):
+    if not user or not upwork.org(user.id):
+        raise HTTPException(403)
+    response = await index(request, topic="demand", user=user)
+    ctx = response.context.copy()
+    ctx.update(term=term, mode=mode, searched=True, results=[])
+    try:
+        jobs = await asyncio.to_thread(upwork.search, user.id, term, mode)
+        ctx["results"] = [upwork.display(j) for j in jobs]
+    except upwork.SearchError as exc:
+        ctx["search_error"] = str(exc)
+    except (KeyError, TypeError, ValueError):
+        ctx["search_error"] = "职位字段发生变化，暂时无法显示。"
+    return templates.TemplateResponse(request=request, name="index.html", context=ctx)

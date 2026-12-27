@@ -468,3 +468,63 @@ def test_demand_scope(tmp_path, monkeypatch):
     ) == [("022133249624120949033", url, "Excel", "Merge")]
     (tmp_path / "leads-4.json").write_text('{"jobs":[1]}')
     assert demand.read(4)["jobs"] == [1] and not demand.read(5)["jobs"]
+
+
+def test_upwork_owner_refresh_and_readonly(tmp_path, monkeypatch):
+    import json
+
+    from zhijian import upwork
+
+    monkeypatch.setattr(upwork, "HOME", tmp_path)
+    for name, value in [
+        ("owner", {"owner": 7, "org_uid": "sample"}),
+        ("client", {"client_id": "demo"}),
+        (
+            "token",
+            {
+                "access_token": "expired",
+                "issued": 1,
+                "expires_in": 1,
+                "refresh_token": "old",
+            },
+        ),
+    ]:
+        (tmp_path / f"{name}.json").write_text(json.dumps(value))
+    with pytest.raises(PermissionError):
+        upwork.search(8, "test", "title")
+    with pytest.raises(upwork.SearchError):
+        upwork.search(7, "one two three four", "title")
+
+    def handler(req):
+        if str(req.url) == upwork.TOKEN:
+            return httpx.Response(
+                200,
+                json={
+                    "access_token": "fresh",
+                    "expires_in": 3600,
+                    "refresh_token": "new",
+                },
+            )
+        assert str(req.url) == upwork.SERVER
+        assert req.headers["authorization"] == "Bearer fresh"
+        obj = json.loads(req.content)
+        if obj["method"] == "initialize":
+            return httpx.Response(
+                200, json={"id": 1, "result": {"protocolVersion": "2025-06-18"}}
+            )
+        if obj["method"] == "notifications/initialized":
+            return httpx.Response(202)
+        assert obj["params"]["name"] == "upwork__find_jobs"
+        assert obj["params"]["arguments"]["action"] == "search"
+        assert obj["params"]["arguments"]["params"]["title"] == "Excel"
+        return httpx.Response(
+            200, json={"id": 2, "result": {"content": [{"text": '{"jobs":[]}'}]}}
+        )
+
+    monkeypatch.setattr(
+        httpx, "HTTPTransport", lambda **kwargs: httpx.MockTransport(handler)
+    )
+    assert upwork.search(7, "Excel", "title") == []
+    assert upwork.config("token.json")["refresh_token"] == "new"
+    with pytest.raises(ValueError):
+        upwork.display({"url": "https://www.upwork.com.example/jobs/1"})
