@@ -65,7 +65,7 @@ def access(client, force=False):
     return new["access_token"]
 
 
-def search_once(client, token, uid, params):
+def search_once(client, token, uid, params, action="search"):
     headers = {
         "Authorization": "Bearer " + token,
         "Accept": "application/json, text/event-stream",
@@ -108,11 +108,17 @@ def search_once(client, token, uid, params):
         "tools/call",
         {
             "name": "upwork__find_jobs",
-            "arguments": {"org_uid": uid, "action": "search", "params": params},
+            "arguments": {"org_uid": uid, "action": action, "params": params},
         },
         2,
     )
     obj = json.loads(result["content"][0]["text"])
+    if action == "get":
+        if result.get("isError") or not obj.get("data", {}).get(
+            "marketplaceJobPosting"
+        ):
+            raise SearchError("未能取得任务详情，可能已下架或受限。没有调用 DeepSeek。")
+        return obj
     if result.get("isError") or "jobs" not in obj:
         raise SearchError("Upwork 查询未成功，请检查关键词或稍后重试。")
     return obj["jobs"]
@@ -130,16 +136,28 @@ def search(owner, term, mode):
         or (mode == "title" and len(term.split()) > 3)
     ):
         raise SearchError("标题搜索请填 1～3 个关键词。较长的关键词可以改用全文搜索。")
+    return _request(uid, "search", {mode: term, "sort": "recency", "limit": 8})
+
+
+def detail(owner, job_id):
+    uid = org(owner)
+    if not uid:
+        raise PermissionError
+    return _request(uid, "get", {"id": job_id})
+
+
+def _request(uid, action, params):
     if not LOCK.acquire(False):
         raise SearchError("上一次搜索还在进行，请稍候。")
     try:
         with httpx.Client(
             timeout=22, transport=httpx.HTTPTransport(retries=1)
         ) as client:
-            params = {mode: term, "sort": "recency", "limit": 8}
             for retry in (False, True):
                 try:
-                    return search_once(client, access(client, retry), uid, params)
+                    return search_once(
+                        client, access(client, retry), uid, params, action
+                    )
                 except httpx.HTTPStatusError as e:
                     if e.response.status_code != 401:
                         raise
@@ -161,6 +179,7 @@ def display(job):
     when = job.get("published_date") or job.get("created_date")
     client = job.get("client") or {}
     return {
+        "id": str(job.get("id", "")),
         "url": job["url"],
         "title": job["title"],
         "budget": job.get("budget") or "未标明",

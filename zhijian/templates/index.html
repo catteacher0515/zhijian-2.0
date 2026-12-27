@@ -67,7 +67,8 @@ document.addEventListener('click',async event=>{
 {% for error in leads.errors %}<p class="meta">{{error}}</p>{% endfor %}</article>
 {% for j in leads.jobs %}<article><div class="line"><span class="tag">{{j.group}}</span><small>发现于 {{j.first}}</small></div>
 <h2><a href="{{j.url}}" target="_blank" rel="noopener noreferrer">{{j.title}} ↗</a></h2>
-{% if j.desc and 'Highlight your skills and experience' not in j.desc %}<p lang="en">{{j.desc}}</p>{% endif %}</article>
+{% if j.desc and 'Highlight your skills and experience' not in j.desc %}<p lang="en">{{j.desc}}</p>{% endif %}
+{% if connected %}{% include 'job_analysis.html' %}{% endif %}</article>
 {% else %}<article>暂时没有任务线索。</article>{% endfor %}</div>
 {% elif view in ('focus','feed','review') %}<div class="box">{% for r in rows %}
 <article><div class="line">{% if r.focus %}<div><span class="tag">{{'𝕏 · @' ~ r.focus.handle if r.focus.handle else r.focus.byline or feeds[r.source][0]}}</span> <span class="badge">{{topics[r.focus.topic]}}</span></div>{% else %}<span class="tag {{r.source}}">{{feeds[r.source][0]}}</span>{% endif %}

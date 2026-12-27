@@ -1,0 +1,5 @@
+<div class="case" style="margin-top:12px">
+<button type="button" class="primary" data-job="{{j.url.split('~')[-1].split('?')[0].strip('/') if '~' in j.url else j.id}}" aria-expanded="false">AI 分析</button>
+<small role="status"></small>
+<div hidden class="analysis"></div>
+</div>

@@ -389,3 +389,12 @@ async def upwork_search(
     except (KeyError, TypeError, ValueError):
         ctx["search_error"] = "职位字段发生变化，暂时无法显示。"
     return templates.TemplateResponse(request=request, name="index.html", context=ctx)
+
+
+@app.post("/upwork/analyze/{jid}")
+async def analyze_job(jid: str, user=Depends(current)):
+    from .job_analysis import analyze
+
+    if not user or not upwork.org(user.id):
+        raise HTTPException(403, "请使用已授权 Upwork 的账号登录。")
+    return await analyze(user.id, jid)
