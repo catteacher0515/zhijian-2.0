@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>知涧 · 每日技术动态</title>
+<title>{{'知涧阅读笔记' if public_site else '知涧 · 每日技术动态'}}</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f8f9f6;color:#192d2b;font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
 a{color:inherit;text-decoration:none}a:hover,.link{color:#007c64}header{border-bottom:1px solid #dde4df;background:#fff}
@@ -21,4 +21,4 @@ article h2{margin:8px 0 6px}article p{color:#50615c;font-size:14px}.tag{font-siz
 </style>
 <body>
 {% macro logo() %}<a class="brand" href="/"><svg viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="12" fill="#106653"/><path d="M7 25Q12 17 19 23T33 19M7 31Q13 24 20 29T33 25M10 18L16 9L22 16L26 11L31 16" stroke="#d4f6d5" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.4"/></svg>知涧</a>{% endmacro %}
-{% block body %}{% endblock %}</body></html>
+{% block body %}{% endblock %}{% if public_site %}<footer style="text-align:center;padding:28px;color:#52665e;font-size:14px">知涧阅读笔记 · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">冀ICP备2026042324号-5</a></footer>{% endif %}</body></html>

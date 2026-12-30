@@ -8,7 +8,8 @@ from sqlalchemy.ext.asyncio import create_async_engine
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 engine = create_async_engine(
-    f"postgresql+asyncpg://postgres:{os.environ['PG_PASSWORD']}@127.0.0.1:55438/zhijian",
+    os.getenv("ZHIJIAN_DATABASE_URL")
+    or f"postgresql+asyncpg://postgres:{os.environ['PG_PASSWORD']}@127.0.0.1:55438/zhijian",
     pool_pre_ping=True,
 )
 

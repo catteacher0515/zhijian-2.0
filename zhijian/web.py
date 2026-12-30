@@ -20,21 +20,27 @@ from .editor import add_fact, publish
 from .feeds import FEEDS
 from .focus import CHANNELS, TOPICS
 
+PUBLIC = os.getenv("ZHIJIAN_PUBLIC") == "1"
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(
     SessionMiddleware,
     secret_key=os.environ["SESSION_KEY"],
     session_cookie="zj2",
     same_site="strict",
+    https_only=PUBLIC,
 )
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+app.add_middleware(
+    TrustedHostMiddleware,
+    allowed_hosts=["zhijianhub.cn"] if PUBLIC else ["localhost", "127.0.0.1"],
+)
 templates = Jinja2Templates(directory=ROOT / "zhijian/templates")
 tz = ZoneInfo("Asia/Taipei")
 ph = PasswordHasher()
 templates.env.globals.update(
     sections=sections,
     feeds=FEEDS,
-    topics=TOPICS,
+    public_site=PUBLIC,
+    topics={k: v for k, v in TOPICS.items() if not PUBLIC or k != "money"},
     active=CHANNELS,
     local=lambda t: t.astimezone(tz),
 )
@@ -298,6 +304,8 @@ async def index(
 ):
     if not user:
         return auth_page(request)
+    if PUBLIC and (topic in ("money", "demand") or source in ("xmoney", "hnmoney")):
+        raise HTTPException(404)
     if view == "review" and not user.is_admin:
         raise HTTPException(403)
     if source and view == "focus":
@@ -376,7 +384,7 @@ async def upwork_search(
     mode: str = Form("title"),
     user=Depends(current),
 ):
-    if not user or not upwork.org(user.id):
+    if PUBLIC or not user or not upwork.org(user.id):
         raise HTTPException(403)
     response = await index(request, topic="demand", user=user)
     ctx = response.context.copy()
@@ -395,6 +403,6 @@ async def upwork_search(
 async def analyze_job(jid: str, user=Depends(current)):
     from .job_analysis import analyze
 
-    if not user or not upwork.org(user.id):
+    if PUBLIC or not user or not upwork.org(user.id):
         raise HTTPException(403, "请使用已授权 Upwork 的账号登录。")
     return await analyze(user.id, jid)

@@ -49,7 +49,7 @@ document.addEventListener('click',async event=>{
 <main><div class="line"><h1>{{tabs[view]}}</h1>
 {% if topic=='demand' %}<small>私人任务线索</small>{% elif view=='focus' %}<small>{{'按收录时间排列' if topic=='money' else '同一天优先看推特'}}</small>{% elif view=='daily' %}<form><input type="hidden" name="view" value="daily"><select name="day" onchange="this.form.submit()">{% for d in days %}<option {{'selected' if day==d}}>{{d}}</option>{% endfor %}</select></form>
 {% elif view=='feed' %}<small>按时间排列 · 东八区</small>{% endif %}</div>
-{% if view=='focus' %}<div class="pills"><a href="/" class="{{'on' if not topic}}">推荐</a><a href="/?topic=demand" class="{{'on' if topic=='demand'}}">发现需求</a>{% for k,v in topics.items() %}<a href="/?topic={{k}}" class="{{'on' if topic==k}}">{{v}}</a>{% endfor %}</div>{% endif %}
+{% if view=='focus' %}<div class="pills"><a href="/" class="{{'on' if not topic}}">推荐</a>{% if not public_site %}<a href="/?topic=demand" class="{{'on' if topic=='demand'}}">发现需求</a>{% endif %}{% for k,v in topics.items() %}<a href="/?topic={{k}}" class="{{'on' if topic==k}}">{{v}}</a>{% endfor %}</div>{% endif %}
 {% if topic=='money' %}<p class="meta" style="margin-top:14px">{% if deliveries %}<b style="color:#106653">今天新收录 {{deliveries}} 条 · 仅自己可见</b>　{% endif %}只收获客、收费和收入都有依据的推文。无合格案例时不补位。<a class='link' href='/?source=hn'>HN 历史</a> · 金额来自作者自述，未经独立核实。</p>{% endif %}
 <div class="layout"><section>
 {% if view=='review' %}
