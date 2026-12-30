@@ -9,8 +9,6 @@ from pathlib import Path
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
-from playwright.sync_api import Error, sync_playwright
-
 BASE = Path(__file__).resolve().parents[1] / "evidence" / "demand"
 QUERIES = {
     "办公自动化": "Excel automation",
@@ -40,6 +38,8 @@ def extract(rows):
 
 
 def run(owner):
+    from playwright.sync_api import Error, sync_playwright
+
     now = datetime.now(ZoneInfo("Asia/Taipei"))
     stamp = now.strftime("%Y-%m-%d %H:%M")
     old = read(owner)
