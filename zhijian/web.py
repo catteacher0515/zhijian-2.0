@@ -12,7 +12,7 @@ from sqlalchemy import text
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import upwork
+from . import private, upwork
 from .business import sections
 from .db import ROOT, engine
 from .demand import read as read_leads
@@ -22,6 +22,8 @@ from .focus import CHANNELS, TOPICS
 
 PUBLIC = os.getenv("ZHIJIAN_PUBLIC") == "1"
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+if PUBLIC:
+    app.include_router(private.router)
 app.add_middleware(
     SessionMiddleware,
     secret_key=os.environ["SESSION_KEY"],
@@ -304,7 +306,12 @@ async def index(
 ):
     if not user:
         return auth_page(request)
-    if PUBLIC and (topic in ("money", "demand") or source in ("xmoney", "hnmoney")):
+    personal = not PUBLIC or private.allowed(user.id)
+    if (
+        PUBLIC
+        and not personal
+        and (topic in ("money", "demand") or source in ("xmoney", "hnmoney"))
+    ):
         raise HTTPException(404)
     if view == "review" and not user.is_admin:
         raise HTTPException(403)
@@ -331,7 +338,22 @@ async def index(
         day = day or (days[0] if days else datetime.now(tz).date())
         today = datetime.now(tz).date()
         deliveries = 0
-        if topic == "money":
+        snap = (
+            private.snapshot(user.id)
+            if PUBLIC and topic in ("money", "demand")
+            else None
+        )
+        if snap and topic == "money":
+            if view != "focus":
+                raise HTTPException(404)
+            for row in snap["rows"]:
+                for field in ("visible_at", "published", "display_time"):
+                    if row[field]:
+                        row[field] = datetime.fromisoformat(row[field])
+            deliveries = sum(
+                row["visible_at"].astimezone(tz).date() == today for row in snap["rows"]
+            )
+        elif topic == "money":
             deliveries = await c.scalar(
                 text("""SELECT count(*) FROM publications p JOIN articles a ON a.id=p.article_id
                WHERE a.source='xmoney' AND owner_id=:owner AND NOT EXISTS (SELECT 1 FROM money_notes n WHERE n.revision_id=p.revision_id AND n.owner_id=:owner AND n.notes->>'excluded'='true') AND (visible_at AT TIME ZONE 'Asia/Taipei')::date=:today"""),
@@ -339,7 +361,9 @@ async def index(
             )
         if topic == "demand" and view != "focus":
             raise HTTPException(404)
-        if topic == "demand":
+        if snap and topic == "money":
+            rows, next_id = snap["rows"], None
+        elif topic == "demand":
             rows, next_id = [], None
         else:
             rows, next_id = await page_data(
@@ -366,8 +390,14 @@ async def index(
             "view": view,
             "today": today,
             "deliveries": deliveries,
-            "connected": bool(upwork.org(user.id)) if topic == "demand" else False,
-            "leads": read_leads(user.id) if topic == "demand" else None,
+            "personal": personal,
+            "topics": TOPICS if personal else templates.env.globals["topics"],
+            "connected": (personal if PUBLIC else bool(upwork.org(user.id)))
+            if topic == "demand"
+            else False,
+            "leads": (snap["leads"] if snap else read_leads(user.id))
+            if topic == "demand"
+            else None,
             "topic": topic,
             "source": source,
             "sources": sources,
@@ -384,14 +414,19 @@ async def upwork_search(
     mode: str = Form("title"),
     user=Depends(current),
 ):
-    if PUBLIC or not user or not upwork.org(user.id):
+    if not user or not (private.allowed(user.id) if PUBLIC else upwork.org(user.id)):
         raise HTTPException(403)
     response = await index(request, topic="demand", user=user)
     ctx = response.context.copy()
     ctx.update(term=term, mode=mode, searched=True, results=[])
     try:
-        jobs = await asyncio.to_thread(upwork.search, user.id, term, mode)
-        ctx["results"] = [upwork.display(j) for j in jobs]
+        if PUBLIC:
+            ctx["results"] = await private.call(user.id, "search", term=term, mode=mode)
+        else:
+            jobs = await asyncio.to_thread(upwork.search, user.id, term, mode)
+            ctx["results"] = [upwork.display(j) for j in jobs]
+    except HTTPException as exc:
+        ctx["search_error"] = exc.detail
     except upwork.SearchError as exc:
         ctx["search_error"] = str(exc)
     except (KeyError, TypeError, ValueError):
@@ -403,6 +438,8 @@ async def upwork_search(
 async def analyze_job(jid: str, user=Depends(current)):
     from .job_analysis import analyze
 
-    if PUBLIC or not user or not upwork.org(user.id):
+    if not user or not (private.allowed(user.id) if PUBLIC else upwork.org(user.id)):
         raise HTTPException(403, "请使用已授权 Upwork 的账号登录。")
+    if PUBLIC:
+        return await private.call(user.id, "analyze", jid=jid)
     return await analyze(user.id, jid)
