@@ -1,44 +1,49 @@
-<div class="box" style="margin-bottom:20px">
-<article>
-<div class="line"><b>Upwork 实时搜索</b><span class="tag">官方 MCP · 只读</span></div>
-<form method="post" action="/upwork/search" style="display:flex;gap:8px;flex-wrap:wrap;margin:16px 0" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='搜索中…'">
-<select aria-label="搜索范围" name="mode"><option value="title">标题</option><option value="query" {{'selected' if mode=='query'}}>全文</option></select>
-<input name="term" aria-label="英文关键词" required maxlength="120" list="examples" style="flex:1;min-width:140px" value="{{term|default('Excel automation')}}">
-<datalist id="examples">{% for example in ['Excel automation','China sourcing','PDF extraction','Python automation','Supplier research','Product verification'] %}<option value="{{example}}">{% endfor %}</datalist>
-<button class="primary">搜索任务</button></form>
-<small>标题可填 1～3 个英文关键词。按发布时间排序，最多显示 8 条。不会自动投标。</small><p>点击「AI 分析」才会将公开任务要求和合同条件发给 DeepSeek Flash。结果在本次服务运行期间保留 1 小时。</p>
-{% if search_error %}<p role="alert">{{search_error}}</p>{% elif searched %}<p>本次找到 {{results|length}} 条 · 时间为东八区</p>{% endif %}
-</article>
-{% for j in results %}<article>
-<div class="line"><b>{{'时薪' if j.hourly else '项目预算'}} · {{j.budget}}</b><small>{{j.published}} 发布</small></div>
-<h2><a class="link" target="_blank" rel="noopener noreferrer" href="{{j.url}}">{{j.title}} ↗</a></h2>
-<p lang="en">{{j.desc}}</p>
-<div class="meta" style="margin-top:10px">投标 {{j.proposals}}{% if j.hired is not none %} · 已聘 {{j.hired}}{% endif %}{% if j.verified %} · 支付已验证{% endif %}{% if j.spent %} · 客户已支出 {{j.spent}}{% endif %}{% if j.reviews %} · 客户评分 {{j.rating}}（{{j.reviews}} 条）{% endif %}</div>
-{% include 'job_analysis.html' %}
-</article>{% endfor %}
+<div class="search-stage">
+  <div class="search-stage-head">
+    <h2>Upwork 实时搜索雷达</h2>
+    <span class="mcp-sticker"><span class="live-dot"></span>官方 MCP · 只读</span>
+  </div>
+  <form method="post" action="/upwork/search" class="search-form" onsubmit="const b=this.querySelector('button[type=submit]');if(b){b.disabled=true;b.textContent='搜索中…';}">
+    <select class="search-mode" aria-label="搜索范围" name="mode">
+      <option value="title">标题</option>
+      <option value="query" {{'selected' if mode=='query'}}>全文</option>
+    </select>
+    <input class="search-input" name="term" aria-label="英文关键词" required maxlength="120" list="examples" placeholder="输入英文关键词，如 Excel automation" value="{{term|default('Excel automation')}}">
+    <datalist id="examples">{% for example in ['Excel automation','China sourcing','PDF extraction','Python automation','Supplier research','Product verification'] %}<option value="{{example}}">{% endfor %}</datalist>
+    <button type="submit" class="pop-btn lime">搜索任务 →</button>
+  </form>
+  <div class="search-chips" aria-label="常用搜索词">
+    <span style="font-size:12px;opacity:.85">一键填词：</span>
+    {% for example in ['Excel automation','China sourcing','PDF extraction','Python automation','Supplier research','Product verification'] %}
+    <button type="button" class="chip-btn" data-term="{{example}}">{{example}}</button>
+    {% endfor %}
+  </div>
+  <p class="search-helper">标题填 1～3 个英文关键词，按发布时间返回最多 8 条，不会自动投标。仅主动点击「AI 分析」时调用 DeepSeek Flash，缓存 1 小时。</p>
+  {% if search_error %}<p class="alert-banner" role="alert">{{search_error}}</p>{% elif searched %}<p style="margin-top:12px;font-weight:800;color:var(--lime)">✓ 本次找到 {{results|length}} 条实时任务 · 东八区</p>{% endif %}
 </div>
-<script>
-document.addEventListener('click', async event => {
-  const btn = event.target.closest('button[data-job]');
-  if (!btn || btn.disabled) return;
-  const note = btn.nextElementSibling, body = note.nextElementSibling;
-  if (!body.hasChildNodes()) {
-    btn.disabled = true;
-    note.textContent = ' 正在读取 Upwork 详情并分析，请稍候…';
-    try {
-      const response = await fetch('/upwork/analyze/' + encodeURIComponent(btn.dataset.job), {method:'POST'});
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || '分析失败');
-      body.innerHTML = data.html;
-      note.textContent = ' DeepSeek Flash · 工时为估算';
-    } catch (error) {
-      note.textContent = ' ' + (error instanceof SyntaxError ? '请求失败，请刷新后重试。' : error.message);
-      btn.textContent = '重试分析';
-      return;
-    } finally { btn.disabled = false; }
-  }
-  body.hidden = !body.hidden;
-  btn.setAttribute('aria-expanded', String(!body.hidden));
-  btn.textContent = body.hidden ? '展开分析' : '收起分析';
-});
-</script>
+
+{% if results %}
+<div class="studio-grid is-single" style="margin-bottom:26px">
+  {% for j in results %}
+  <article class="card-3d feed-item tone-white">
+    <div class="job-signals z-layer-1">
+      <div class="job-badges">
+        <span class="budget-pill">{{'时薪 ' if j.hourly else ''}}{{j.budget}}</span>
+        <span class="signal-pill">投标 {{j.proposals}}</span>
+        {% if j.hired is not none %}<span class="signal-pill">已聘 {{j.hired}}</span>{% endif %}
+        {% if j.verified %}<span class="signal-pill is-verified">✓ 支付已验证</span>{% endif %}
+        {% if j.spent %}<span class="signal-pill">已支出 {{j.spent}}</span>{% endif %}
+        {% if j.reviews %}<span class="signal-pill">★ {{j.rating}} ({{j.reviews}})</span>{% endif %}
+      </div>
+      <small class="item-time">{{j.published}} 发布</small>
+    </div>
+    <h2 class="item-title z-layer-2"><a target="_blank" rel="noopener noreferrer" href="{{j.url}}">{{j.title}}</a></h2>
+    {% if j.desc %}<div class="item-summary"><p lang="en">{{j.desc}}</p></div>{% endif %}
+    <div class="item-footer">
+      <a class="ext-link link" target="_blank" rel="noopener noreferrer" href="{{j.url}}">打开 Upwork 原帖 ↗</a>
+    </div>
+    {% include 'job_analysis.html' %}
+  </article>
+  {% endfor %}
+</div>
+{% endif %}

@@ -1,11 +1,53 @@
 {% set main,personal=sections(r.notes.markdown) %}
+{% set proof=r.focus.proof if r.focus and r.focus.proof else none %}
 <div class="case">
-{% if r.focus.proof %}<p class="result">{{r.focus.proof.price.text}} {{r.focus.proof.sales.text}}</p>{% endif %}
-<small>{{r.notes.model or "DeepSeek"}} · 作者自述与模型分析 · 仅自己可见</small>
-<details><summary>商业拆解 <span>展开阅读</span></summary>
-<div class="analysis">{{main}}</div>
-{% if r.focus.proof %}{% for k,label in [('channel','获客'),('price','收费'),('sales','收入')] %}
-<a class="link" href="{{r.focus.proof[k].url}}" target="_blank" rel="noopener noreferrer">{{label}}原推 ↗</a>　
-{% endfor %}{% endif %}</details>
-{% if personal %}<details class="mine"><summary>对我的启发 <span>仅自己可见</span></summary><div class="analysis">{{personal}}</div></details>{% endif %}
+  {% if proof %}
+  <div class="biz-blocks">
+    {% for k,label,cls in [('channel','ACQ · 获客',''),('price','PRICE · 收费','is-price'),('sales','REV · 收入表现','is-revenue')] %}
+    {% if proof.get(k) %}
+    <div class="biz-block {{cls}}">
+      <div class="biz-block-head">
+        <span>{{label}}</span>
+        {% if proof[k].url %}<a class="biz-block-src" href="{{proof[k].url}}" target="_blank" rel="noopener noreferrer">原推 ↗</a>{% endif %}
+      </div>
+      <div class="biz-block-val">{{proof[k].text}}</div>
+    </div>
+    {% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="case-trust-row">
+    <span>{{r.notes.model or "DeepSeek"}} · 作者自述与 AI 商业拆解 · 仅自己可见</span>
+    <span>金额未经独立核实</span>
+  </div>
+
+  <div class="case-actions">
+    <button type="button" class="pop-btn lime" data-open-curtain="money">全屏拉幕精读 1300 字拆解 →</button>
+    {% if personal %}<button type="button" class="pop-btn white" data-open-curtain="personal">★ 对我的启发</button>{% endif %}
+  </div>
+
+  <details class="case-sheet">
+    <summary><span>页内快速展开 · 商业拆解（信息卡 + 七问）</span><span>▾</span></summary>
+    <div class="case-sheet-inner">
+      <div class="analysis" data-curtain-main>{{main}}</div>
+      {% if proof %}
+      <div data-curtain-links style="margin-top:14px;display:flex;gap:12px;flex-wrap:wrap">
+        {% for k,label in [('channel','获客'),('price','收费'),('sales','收入')] %}
+        {% if proof.get(k) and proof[k].url %}
+        <a class="link" href="{{proof[k].url}}" target="_blank" rel="noopener noreferrer">{{label}}原推 ↗</a>
+        {% endif %}
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </details>
+
+  {% if personal %}
+  <details class="case-sheet mine">
+    <summary><span>页内展开 · 对我的启发（仅自己可见）</span><span>▾</span></summary>
+    <div class="case-sheet-inner">
+      <div class="analysis" data-curtain-personal>{{personal}}</div>
+    </div>
+  </details>
+  {% endif %}
 </div>

@@ -1,5 +1,23 @@
-<div class="case" style="margin-top:12px">
-<button type="button" class="primary" data-job="{{j.url.split('~')[-1].split('?')[0].strip('/') if '~' in j.url else j.id}}" aria-expanded="false">AI 分析</button>
-<small role="status"></small>
-<div hidden class="analysis"></div>
+<div class="ai-box">
+  <div class="ai-bar">
+    <button type="button" class="pop-btn blue btn-sm" data-job="{{j.url.split('~')[-1].split('?')[0].strip('/') if '~' in j.url else j.id}}" aria-expanded="false">⚡ AI 分析</button>
+    <small class="ai-status" role="status"></small>
+  </div>
+  <div class="ai-progress" hidden>
+    <div class="ai-progress-bar"></div>
+    <div class="ai-progress-text">
+      <span data-ai-stage>正在读取 Upwork 任务详情…</span>
+      <span data-ai-clock>0s</span>
+    </div>
+  </div>
+  <div class="ai-result-wrap" hidden>
+    <div class="ai-result-head">
+      <span>DEEPSEEK FLASH // 交付可行性拆解</span>
+      <div style="display:flex;gap:8px">
+        <button type="button" class="pop-btn white btn-sm" data-job-curtain>全屏拉幕读</button>
+        <button type="button" class="pop-btn white btn-sm" data-collapse-ai>收起</button>
+      </div>
+    </div>
+    <div class="analysis" data-kind="job"></div>
+  </div>
 </div>

@@ -1,106 +1,449 @@
-{% extends "base.html" %}{% block body %}
-{% set tabs={'focus':'发现','daily':'每日精选','events':'事件进展','feed':'全部动态'} %}
-{% if user.is_admin %}{% set _=tabs.update(review='待审稿件') %}{% endif %}
-{% macro vote(r) %}
-<div class="votes" data-id="{{r.article_id}}" data-revision="{{r.revision_id}}">
-{% for k,v in [('worth','值得读'),('known','已知道'),('skip','不感兴趣')] %}
-<button type="button" value="{{k}}" aria-pressed="{{'true' if r.verdict==k else 'false'}}">{{v}}</button>
-{% endfor %}<small role="status">{{'已记录' if r.verdict else '仅自己可见'}}</small></div>
-{% endmacro %}
-<style>
-.case .analysis{line-height:1.85;font-size:15px;overflow-x:auto}
-.case .analysis :is(h1,h2,h3,h4){font-size:16px;margin:20px 0 8px;color:#184c42}
-.case .analysis p{margin:10px 0;color:#2c4039;font-size:15px}
-.case .analysis a{text-decoration:underline;color:#146758}
-.case .analysis :is(td,th){padding:6px;border:1px solid #cbdad5;min-width:75px}
-.case .analysis table{border-collapse:collapse}
+{% extends "base.html" %}
+{% block body %}
+{% set is_money = (view=='focus' and topic=='money') %}
+{% set is_demand = (view=='focus' and topic=='demand') %}
+{% set is_news_focus = (view=='focus' and not is_money and not is_demand) %}
+{% set page_title = '赚钱方式' if is_money else ('发现需求' if is_demand else {'focus':'发现','daily':'每日精选','events':'事件进展','feed':'全部动态','review':'待审稿件'}[view]) %}
+{% set crate_tones = ['tone-lime', 'tone-band-blue', 'tone-dark', 'tone-band-lime'] %}
+{% set card_tones = ['tone-white', 'tone-band-blue', 'tone-white', 'tone-band-lime'] %}
 
-.case {margin:10px 0}
-.case .result {font-size:15px;color:#23433b;margin-bottom:5px}
-.case details {margin-top:9px;padding:0 14px;background:#f4f7f5;border-radius:9px}
-.case summary {cursor:pointer;padding:11px 0;color:#105d4f;font-size:14px;font-weight:600}
-.case summary span {float:right;font-weight:400;font-size:12px;color:#63756d}
-.case details[open] {padding-bottom:14px}
-.case section {padding:12px 0 4px;border-top:1px solid #dfe7e3;font-size:14px}
-.case details p {margin:6px 0;line-height:1.8}
-.case em {font:normal 12px system-ui;color:#17675a;margin-right:8px}
-.case .mine {background:#fbf6ed}
-.case .mine summary,.case .mine em {color:#83531b}
-nav{overflow-x:auto;white-space:nowrap}.pills{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0}.pills a{color:#49655d;background:white;padding:6px 13px;border-radius:20px;font-size:14px;border:1px solid #dce6df}.pills a.on{background:#106653;color:white;border-color:#106653}.credit{display:inline-block;font-size:12px;margin-left:14px;color:#65756f}.badge{font-size:12px;padding:3px 8px;border-radius:5px;color:#28624e;background:#ebf5ef}.focusbar{font-size:13px;color:#65756f}.votes{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}.votes button{font-size:13px;padding:4px 9px}.votes [aria-pressed=true]{background:#106653;color:white}.votes small{font-size:12px;margin-left:4px}</style>
-<script>
-document.addEventListener('click',async event=>{
- const b=event.target.closest('.votes button');if(!b)return;
- const box=b.parentNode, id=box.dataset.id, verdict=b.ariaPressed==='true'?'clear':b.value;
- const copies=document.querySelectorAll('.votes[data-id="'+id+'"]');
- for(const v of copies)for(const x of v.querySelectorAll('button'))x.disabled=true;
- try{
- const res=await fetch('/me/feedback/'+id,{method:'POST',body:new URLSearchParams({revision:box.dataset.revision,verdict})});
- if(!res.ok)throw Error();
- for(const v of copies){
- for(const x of v.querySelectorAll('button'))x.setAttribute('aria-pressed',String(x.value===verdict));
- v.querySelector('small').textContent=verdict==='clear'?'已撤销':'已记录 · 再点撤销';
- }
- }catch{box.querySelector('small').textContent='未保存，请刷新重试'}
- finally{for(const v of copies)for(const x of v.querySelectorAll('button'))x.disabled=false}
-});
-</script>
-<header><div class="bar">{{logo()}}<nav>{% for k,v in tabs.items() %}<a class="{{'on' if k==view}}" href="/?view={{k}}">{{v}}</a>{% endfor %}</nav>
-<form class="line" action="/logout" method="post"><small class="desk">{{user.name}}</small><button class="quiet">退出</button></form></div></header>
-<main><div class="line"><h1>{{tabs[view]}}</h1>
-{% if topic=='demand' %}<small>私人任务线索</small>{% elif view=='focus' %}<small>{{'按收录时间排列' if topic=='money' else '同一天优先看推特'}}</small>{% elif view=='daily' %}<form><input type="hidden" name="view" value="daily"><select name="day" onchange="this.form.submit()">{% for d in days %}<option {{'selected' if day==d}}>{{d}}</option>{% endfor %}</select></form>
-{% elif view=='feed' %}<small>按时间排列 · 东八区</small>{% endif %}</div>
-{% if view=='focus' %}<div class="pills"><a href="/" class="{{'on' if not topic}}">推荐</a>{% if personal %}<a href="/?topic=demand" class="{{'on' if topic=='demand'}}">发现需求</a>{% endif %}{% for k,v in topics.items() %}<a href="/?topic={{k}}" class="{{'on' if topic==k}}">{{v}}</a>{% endfor %}</div>{% endif %}
-{% if topic=='money' %}<p class="meta" style="margin-top:14px">{% if deliveries %}<b style="color:#106653">今天新收录 {{deliveries}} 条 · 仅自己可见</b>　{% endif %}只收获客、收费和收入都有依据的推文。无合格案例时不补位。<a class='link' href='/?source=hn'>HN 历史</a> · 金额来自作者自述，未经独立核实。</p>{% endif %}
-{% if public_site and topic in ("money","demand") %}<p class="meta" style="margin-top:12px">仅自己可见 · 已同步的内容可随时阅读。实时搜索和新分析需要 Mac 在线。</p>{% endif %}
-<div class="layout"><section>
-{% if view=='review' %}
-<details class="box panel" style="margin-bottom:20px"><summary>整理事件与精选</summary>
-<form method="post" class="stack" action="/admin/facts">
-<input required name="articles" placeholder="已发布文章编号，用逗号分隔"><input name="event" required placeholder="事件名称，相同名称归为同一事件">
-<input name="headline" required placeholder="这次发生了什么"><input required name="reason" placeholder="为什么值得读">
-<label>精选日期 · 留空仅展示事件<input type="date" name="day"></label><small>使用相同事件名和进展标题会替换该进展的原文与理由。</small><button>保存进展</button></form></details>
-<form action="/admin/publish" method="post">{% endif %}
-{% if topic=='demand' %}
-{% if connected %}{% include 'upwork.html' %}{% endif %}
-<div class="box"><article><b>公开搜索索引 · 待核实</b>
-<p>来自 Yahoo 公开搜索，按首次发现时间排列。收录可能延迟，点开原帖确认预算、截止日期和招聘状态。</p>
-{% if leads.checked %}<small>最近检查 {{leads.checked}} · {{leads.jobs|length}} 条线索</small>{% endif %}
-{% for error in leads.errors %}<p class="meta">{{error}}</p>{% endfor %}</article>
-{% for j in leads.jobs %}<article><div class="line"><span class="tag">{{j.group}}</span><small>发现于 {{j.first}}</small></div>
-<h2><a href="{{j.url}}" target="_blank" rel="noopener noreferrer">{{j.title}} ↗</a></h2>
-{% if j.desc and 'Highlight your skills and experience' not in j.desc %}<p lang="en">{{j.desc}}</p>{% endif %}
-{% if connected %}{% include 'job_analysis.html' %}{% endif %}</article>
-{% else %}<article>暂时没有任务线索。</article>{% endfor %}</div>
-{% elif view in ('focus','feed','review') %}<div class="box">{% for r in rows %}
-<article><div class="line">{% if r.focus %}<div><span class="tag">{{'𝕏 · @' ~ r.focus.handle if r.focus.handle else r.focus.byline or feeds[r.source][0]}}</span> <span class="badge">{{topics[r.focus.topic]}}</span></div>{% else %}<span class="tag {{r.source}}">{{feeds[r.source][0]}}</span>{% endif %}
-<small>{% if r.owner_id %}{{'今日收录' if local(r.visible_at).date()==today else local(r.visible_at).strftime('%m-%d 收录')}} · 原帖 {% endif %}{% if user.is_admin %}#{{r.article_id}}　{% endif %}{% if view=='review' %}<label><input type="checkbox" name="revisions" value="{{r.id}}"> 选中</label>{% else %}{{local(r.display_time).strftime('%Y-%m-%d' if r.focus and r.focus.topic=='money' else '%m 月 %d 日　%H:%M')}}{{' · 发现' if not r.published}}{% endif %}</small></div>
-<h2><a target="_blank" rel="noopener noreferrer" href="{{r.original_url}}">{{r.zh_title or r.title}}</a></h2>
-{% if r.zh_summary %}<p>{{r.zh_summary}}</p>
-{% if not r.excerpt %}<small>根据原文整理</small>{% endif %}
-<details style="margin-top:8px"><summary class="meta" style="cursor:pointer">查看英文原题{{'与摘录' if r.excerpt}}</summary>
-<p lang="en">{{r.title}}</p>{% if r.excerpt %}<p lang="en">{{r.excerpt.split(' The post ')[0] if r.source=='github' else r.excerpt}}</p>{% endif %}</details>
-{% elif r.excerpt %}<p>{{r.excerpt.split(' The post ')[0] if r.source=='github' else r.excerpt}}</p>{% endif %}
-{% if r.notes and r.notes.markdown %}
-{% include "deep.html" %}
-{% elif r.focus and r.focus.proof %}
-{% include "business.html" %}
-{% endif %}
-{% if r.focus and r.focus.note and not (r.notes and r.notes.markdown) %}<p style="margin-top:10px;padding:8px 12px;background:#f2f7f4;border-radius:6px"><b style="color:#106653">拆开看　</b>{{r.focus.note}}</p><small>{% if r.owner_id %}本机 AI 整理 · {% endif %}作者自述 · 未独立核实</small><br>{% endif %}
-<a class="link" style="display:inline-block;margin-top:9px;font-size:13px" target="_blank" rel="noopener noreferrer" href="{{r.original_url}}">{{'查看推文' if r.focus and r.focus.handle else '查看原文'}} ↗</a>{% if r.focus and r.focus.via %}<a class="credit" href="{{r.focus.via}}" target="_blank" rel="noopener noreferrer">摘要来自 AIHOT ↗</a>{% endif %}{% if view in ("focus","feed") and not (public_site and topic=="money") %}{{vote(r)}}{% endif %}</article>
-{% else %}<article>暂无{{'待审稿件' if view=='review' else '已发布动态'}}</article>{% endfor %}</div>
-{% if next_id %}<a class="more box" href="/?view={{view}}&topic={{topic}}&before={{next_id}}&source={{source}}">下一页 →</a>{% endif %}
-{% if view=='review' %}{% if rows %}<button class="more primary">发布选中稿件</button>{% endif %}</form>{% endif %}
-{% else %}
-{% for r in rows %}{% if loop.changed(r.event) %}<h3 class="event">{{r.event}}</h3>{% endif %}
-<article class="box" style="margin-bottom:10px"><small>{{local(r.display_time).strftime('%Y 年 %m 月 %d 日')}} · {{r.links|length}} 篇原文</small><h2>{{r.headline}}</h2>
-<p>{{r.reason}}</p>{% for l in r.links %}<a class="link" style="display:block;margin-top:12px" target="_blank" rel="noopener noreferrer" href="{{l.url}}">{{feeds[l.source][0]}} · {{l.title}} ↗</a>{{vote(l)}}{% endfor %}</article>
-{% else %}<p>暂时没有内容，<a class="link" href="/">阅读全部动态</a></p>{% endfor %}
-{% endif %}</section>
-{% if topic=='demand' %}<aside class="box desk" style="padding:20px"><b>优先看什么</b><p>能用 AI 完成的交付、国内外信息差、反复出现的业务问题。</p><p>先看交付物，再判断要补哪些能力。预算不等于成交价。</p></aside>
-{% elif view!='feed' %}<aside class="box desk" style="padding:20px"><b>关注动态</b><p class="focusbar" style="margin:10px 0">推荐优先展示创作实测、视频玩法和工具案例。赚钱方式每日筛选 𝕏 上的亲历案例。</p>
-<hr><b>最近采集</b>{% for s in sources if s.code in active or s.code=='xmoney' %}<div class="line meta" style="margin-top:10px">{{feeds[s.code][0]}} <span>{{local(s.last_ok).strftime('%m-%d %H:%M') if s.last_ok else '暂无'}}{{' · 待重试' if s.error}}</span></div>{% endfor %}</aside>
-{% else %}<aside class="box panel"><b class="desk">浏览信源</b><a href="/?view=feed" class="line {{'on' if view=='feed' and not source}}">全部来源 <span class="num">{{sources|sum(attribute='total')}}</span></a>
-{% for s in sources %}<a href="/?source={{s.code}}" class="line {{'on' if s.code==source}}"><span class="tag {{s.code}}">{{feeds[s.code][0]}}</span><span class="num">{{"每日 · " if s.code=="xmoney" else ("暂停 · " if s.code not in active else "")}}{{s.total}}</span></a>{% endfor %}
-<div class="desk"><hr><b>最近采集成功</b>{% for s in sources if s.code in active or s.code=='xmoney' %}<div class="line meta" style="margin-top:10px"><span>{{feeds[s.code][0].split()[0]}}</span>{{local(s.last_ok).strftime('%m-%d %H:%M') if s.last_ok else '暂无'}}{{' · 待重试' if s.error}}</div>{% endfor %}
-<hr><p class="meta">优先显示中文，暂未翻译时显示原文。点标题前往发布方网站。</p></div></aside>{% endif %}</div></main>
+{% macro vote(r) -%}
+<div class="votes" data-id="{{r.article_id}}" data-revision="{{r.revision_id}}">
+  {% for k,v in [('worth','值得读'),('known','已知道'),('skip','不感兴趣')] %}
+  <button type="button" value="{{k}}" aria-pressed="{{'true' if r.verdict==k else 'false'}}">{{v}}</button>
+  {% endfor %}
+  <small role="status">{{'已记录' if r.verdict else ''}}</small>
+</div>
+{%- endmacro %}
+
+{% macro article_card(r, tone, extra_cls='', idx_label='') -%}
+{% set is_case = (r.notes and r.notes.markdown) or (r.focus and r.focus.proof) %}
+<article class="card-3d feed-item {{tone}} {{extra_cls}} {{'has-case' if is_case}} {{'is-worth' if r.verdict=='worth'}}" data-article-id="{{r.article_id}}">
+  <span class="worth-stamp z-layer-3">WORTH ✓</span>
+  <div>
+    <div class="item-meta z-layer-1">
+      <div class="item-origin">
+        {% if idx_label %}<span class="poster-num">{{idx_label}}</span>{% endif %}
+        {% if r.focus %}
+          <span class="card-ribbon {{'is-money' if r.focus.topic=='money'}}">{{topics.get(r.focus.topic, r.focus.topic)}}</span>
+          <span>{{'𝕏 @' ~ r.focus.handle if r.focus.handle else r.focus.byline or feeds[r.source][0]}}</span>
+        {% else %}
+          <span class="card-ribbon">{{feeds[r.source][0]}}</span>
+        {% endif %}
+      </div>
+      <div class="item-time">
+        {% if r.owner_id %}<span>{{'今日收录' if local(r.visible_at).date()==today else local(r.visible_at).strftime('%m-%d 收录')}} · 原帖</span>{% endif %}
+        {% if user.is_admin %}<span>#{{r.article_id}}</span>{% endif %}
+        {% if view=='review' %}
+          <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" name="revisions" value="{{r.id}}"> 选中</label>
+        {% else %}
+          <span>{{local(r.display_time).strftime('%Y-%m-%d' if r.focus and r.focus.topic=='money' else '%m-%d %H:%M')}}{{' · 发现' if not r.published}}</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <h2 class="item-title z-layer-2" style="margin-top:10px"><a target="_blank" rel="noopener noreferrer" href="{{r.original_url}}">{{r.zh_title or r.title}}</a></h2>
+
+    {% if r.zh_summary %}
+      <div class="item-summary z-layer-1" style="margin-top:8px"><p>{{r.zh_summary}}</p></div>
+      {% if not r.excerpt %}<small class="item-note-hint">根据原文整理</small>{% endif %}
+      <details class="bilingual-drawer">
+        <summary>▸ 英文原题{{'与摘录' if r.excerpt}}</summary>
+        <div class="bilingual-body">
+          <p lang="en">{{r.title}}</p>
+          {% if r.excerpt %}<p lang="en">{{r.excerpt.split(' The post ')[0] if r.source=='github' else r.excerpt}}</p>{% endif %}
+        </div>
+      </details>
+    {% elif r.excerpt %}
+      <div class="item-summary z-layer-1" style="margin-top:8px"><p>{{r.excerpt.split(' The post ')[0] if r.source=='github' else r.excerpt}}</p></div>
+    {% endif %}
+
+    {% if r.notes and r.notes.markdown %}
+      {% include "deep.html" %}
+    {% elif r.focus and r.focus.proof %}
+      {% include "business.html" %}
+    {% endif %}
+
+    {% if r.focus and r.focus.note and not (r.notes and r.notes.markdown) %}
+      <div class="inline-note-box" style="margin-top:10px"><strong>拆开看 · </strong>{{r.focus.note}}</div>
+      <small class="item-note-hint">{% if r.owner_id %}本机 AI 整理 · {% endif %}作者自述 · 未独立核实</small>
+    {% endif %}
+  </div>
+
+  <div class="item-footer z-layer-1">
+    <div class="item-links">
+      <a class="ext-link" target="_blank" rel="noopener noreferrer" href="{{r.original_url}}">{{'查看推文' if r.focus and r.focus.handle else '查看原文'}} ↗</a>
+      {% if r.focus and r.focus.via %}<a class="credit" href="{{r.focus.via}}" target="_blank" rel="noopener noreferrer">via AIHOT ↗</a>{% endif %}
+    </div>
+    {% if view in ("focus","feed") and not (public_site and topic=="money") %}{{vote(r)}}{% endif %}
+  </div>
+</article>
+{%- endmacro %}
+
+<!-- Sticky Top Bar with A24 Hand-Drawn SVG Ink Circles -->
+<header class="topbar">
+  <div class="topbar-inner">
+    {{ logo() }}
+    <nav class="ink-nav" aria-label="主导航">
+      <a class="ink-tab {{'on' if is_news_focus}}" {% if is_news_focus %}aria-current="page" {% endif %}href="/?view=focus">发现{{ scribble() }}</a>
+      {% if 'money' in topics %}
+      <a class="ink-tab is-money {{'on' if is_money}}" {% if is_money %}aria-current="page" {% endif %}href="/?topic=money">赚钱方式{% if deliveries %}<span class="nav-count">+{{deliveries}}</span>{% endif %}{{ scribble() }}</a>
+      {% endif %}
+      {% if personal %}
+      <a class="ink-tab is-demand {{'on' if is_demand}}" {% if is_demand %}aria-current="page" {% endif %}href="/?topic=demand">发现需求{{ scribble() }}</a>
+      {% endif %}
+      <a class="ink-tab {{'on' if view=='daily'}}" {% if view=='daily' %}aria-current="page" {% endif %}href="/?view=daily">每日精选{{ scribble() }}</a>
+      <a class="ink-tab {{'on' if view=='events'}}" {% if view=='events' %}aria-current="page" {% endif %}href="/?view=events">事件进展{{ scribble() }}</a>
+      <a class="ink-tab {{'on' if view=='feed'}}" {% if view=='feed' %}aria-current="page" {% endif %}href="/?view=feed">全部动态{{ scribble() }}</a>
+      {% if user.is_admin %}
+      <a class="ink-tab {{'on' if view=='review'}}" {% if view=='review' %}aria-current="page" {% endif %}href="/?view=review">待审稿件{{ scribble() }}</a>
+      {% endif %}
+    </nav>
+    <div class="topbar-right">
+      {{ theme_toggle() }}
+      <span class="user-sticker" title="{{user.name}}">
+        <span class="avatar-dot">{{user.name[:1]}}</span>
+        <span>{{user.name}}</span>
+      </span>
+      <form action="/logout" method="post">
+        <button class="logout-btn" type="submit">退出</button>
+      </form>
+    </div>
+  </div>
+</header>
+
+<main class="stage">
+  <!-- Sculptural Neo-Pop Hero -->
+  <section class="hero-banner">
+    <div>
+      {% if is_money %}
+        <div class="hero-kicker is-money"><span class="live-dot"></span>MONEY DOSSIERS · 原推证据校验</div>
+        <h1 class="hero-title">翻看真实 <span class="hl-lime">赚钱方式</span> 与拆解</h1>
+      {% elif is_demand %}
+        <div class="hero-kicker is-demand"><span class="live-dot"></span>DEMAND RADAR · 海外真实需求</div>
+        <h1 class="hero-title">扫出可接的 <span class="hl-lime">Upwork</span> 商业机会</h1>
+      {% elif view=='daily' %}
+        <div class="hero-kicker"><span class="live-dot"></span>DAILY EDITION · 当期必看</div>
+        <h1 class="hero-title">每日 <span class="hl-lime">精选信号</span></h1>
+      {% elif view=='events' %}
+        <div class="hero-kicker"><span class="live-dot"></span>TIMELINE · 脉络追踪</div>
+        <h1 class="hero-title">持续演进的 <span class="hl-blue">事件进展</span></h1>
+      {% elif view=='feed' %}
+        <div class="hero-kicker"><span class="live-dot"></span>ALL STREAMS · 东八区</div>
+        <h1 class="hero-title">全量 <span class="hl-lime">动态库</span></h1>
+      {% elif view=='review' %}
+        <div class="hero-kicker"><span class="live-dot"></span>EDITOR DESK</div>
+        <h1 class="hero-title">待审稿件</h1>
+      {% else %}
+        <div class="hero-kicker"><span class="live-dot"></span>DAILY SIGNALS · 同一天优先看推特</div>
+        <h1 class="hero-title">把 <span class="hl-lime">AI 玩法</span> 与 <span class="hl-blue">真钱机会</span> 翻出来</h1>
+      {% endif %}
+    </div>
+
+    <div class="hero-right">
+      {% if view=='daily' %}
+      <form>
+        <input type="hidden" name="view" value="daily">
+        <select aria-label="选择精选日期" name="day" onchange="this.form.submit()" style="width:auto;min-width:154px">
+          {% for d in days %}<option {{'selected' if day==d}}>{{d}}</option>{% endfor %}
+        </select>
+      </form>
+      {% else %}
+      <div class="sticker-bar">
+        {% if 'money' in topics %}<a class="sticker st-obsidian" href="/?topic=money">$ 赚钱拆解{% if deliveries %} +{{deliveries}}{% endif %}</a>{% endif %}
+        {% if personal %}<a class="sticker st-blue" href="/?topic=demand">↗ Upwork 雷达</a>{% endif %}
+        <details class="sync-pill">
+          <summary><span class="live-dot"></span>最近采集 ▾</summary>
+          <div class="sync-pop">
+            {% for s in sources if s.code in active or s.code=='xmoney' %}
+            <div class="sync-row">
+              <strong>{{feeds[s.code][0]}}</strong>
+              <span class="sync-time">{{local(s.last_ok).strftime('%m-%d %H:%M') if s.last_ok else '暂无'}}{{' · 待重试' if s.error}}</span>
+            </div>
+            {% endfor %}
+          </div>
+        </details>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- Color-Blocked Filter Dock -->
+  {% if is_news_focus %}
+  <div class="filter-dock">
+    <div class="filter-pills" role="navigation" aria-label="内容分类">
+      <a href="/" class="fpill {{'on' if not topic}}">推荐</a>
+      {% for k,v in topics.items() if k!='money' %}
+      <a href="/?topic={{k}}" class="fpill {{'on' if topic==k}}">{{v}}</a>
+      {% endfor %}
+    </div>
+    <div class="view-controls">
+      <div class="seg-toggle" aria-label="切换排布模式">
+        <button type="button" class="seg-btn on" data-grid-mode="grid">海报网格</button>
+        <button type="button" class="seg-btn" data-grid-mode="list">单列速读</button>
+      </div>
+    </div>
+  </div>
+  {% elif view=='feed' %}
+  <div class="filter-dock">
+    <div class="filter-pills" role="navigation" aria-label="浏览信源">
+      <a href="/?view=feed" class="fpill {{'on' if not source}}">全部来源 <span class="fpill-count">{{sources|sum(attribute='total')}}</span></a>
+      {% for s in sources %}
+      <a href="/?source={{s.code}}" class="fpill {{'on' if s.code==source}}">{{feeds[s.code][0]}} <span class="fpill-count">{{s.total}}</span></a>
+      {% endfor %}
+    </div>
+    <div class="view-controls">
+      <div class="seg-toggle">
+        <button type="button" class="seg-btn on" data-grid-mode="grid">海报网格</button>
+        <button type="button" class="seg-btn" data-grid-mode="list">单列速读</button>
+      </div>
+    </div>
+  </div>
+  {% elif view in ('daily','events') %}
+  <div class="filter-dock">
+    <div class="filter-pills">
+      <a href="/?view=daily" class="fpill {{'on' if view=='daily'}}">每日精选</a>
+      <a href="/?view=events" class="fpill {{'on' if view=='events'}}">事件进展</a>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Context Notices -->
+  {% if is_money %}
+  <div class="notice-banner">
+    <div>
+      {% if deliveries %}<span class="notice-pill">今日 +{{deliveries}}</span>{% endif %}
+      只收获客、收费和收入均有原推证据的案例，无合格案例不补位。金额来自作者自述，未经独立核实。
+    </div>
+    <a class="pop-btn white btn-sm" href="/?source=hn">查看 HN 历史案例 →</a>
+  </div>
+  {% endif %}
+
+  {% if public_site and topic in ("money","demand") %}
+  <div class="notice-banner is-info">
+    <span>仅自己可见 · 已同步的内容可随时阅读，实时搜索和新分析需要 Mac 在线。</span>
+  </div>
+  {% endif %}
+
+  <!-- Admin Review Controls -->
+  {% if view=='review' %}
+  <details class="admin-drawer">
+    <summary>整理事件与精选 ▾</summary>
+    <div class="admin-drawer-body">
+      <form method="post" class="stack-form" action="/admin/facts">
+        <input required name="articles" placeholder="已发布文章编号，用逗号分隔">
+        <input name="event" required placeholder="事件名称，相同名称归为同一事件">
+        <input name="headline" required placeholder="这次发生了什么">
+        <input name="reason" placeholder="为什么值得读">
+        <label style="display:grid;gap:6px;font-weight:700">精选日期 · 留空仅展示事件<input type="date" name="day"></label>
+        <small>使用相同事件名和进展标题会替换该进展的原文与理由。</small>
+        <div><button class="primary" type="submit">保存进展</button></div>
+      </form>
+    </div>
+  </details>
+  <form action="/admin/publish" method="post">
+  {% endif %}
+
+  <!-- View Bodies -->
+  {% if is_demand %}
+    <div class="notice-banner is-info" style="margin-bottom:20px">
+      <div><strong>筛选原则：</strong>优先看能用 AI 完成的交付、国内外信息差与反复出现的业务问题。先看交付物再判断缺口，预算不等于成交价。</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <span class="tier-badge tier-direct">直接可以接</span>
+        <span class="tier-badge tier-learn">边学边做</span>
+        <span class="tier-badge tier-explore">值得探索</span>
+        <span class="tier-badge tier-skip">暂时不适合</span>
+      </div>
+    </div>
+
+    {% if connected %}{% include 'upwork.html' %}{% endif %}
+
+    <div class="spatial-stage-head" style="margin-bottom:14px">
+      <span class="spatial-label">● PUBLIC LEADS · 公开搜索索引（待核实）</span>
+      {% if leads.checked %}<span class="item-time">最近检查 {{leads.checked}} · {{leads.jobs|length}} 条线索</span>{% endif %}
+    </div>
+    {% for error in leads.errors %}<p class="alert-banner" style="margin-bottom:14px">{{error}}</p>{% endfor %}
+
+    {% if leads.jobs %}
+    <div class="studio-grid">
+      {% for j in leads.jobs %}
+      <article class="card-3d feed-item {{'tone-band-blue' if loop.index0 % 3 == 0 else ('tone-band-lime' if loop.index0 % 3 == 1 else 'tone-white')}}">
+        <div class="item-meta z-layer-1">
+          <span class="card-ribbon">{{j.group}}</span>
+          <small class="item-time">发现于 {{j.first}}</small>
+        </div>
+        <h2 class="item-title z-layer-2"><a href="{{j.url}}" target="_blank" rel="noopener noreferrer">{{j.title}}</a></h2>
+        {% if j.desc and 'Highlight your skills and experience' not in j.desc %}<div class="item-summary"><p lang="en">{{j.desc}}</p></div>{% endif %}
+        <div class="item-footer">
+          <a class="ext-link" href="{{j.url}}" target="_blank" rel="noopener noreferrer">打开 Upwork 原帖 ↗</a>
+        </div>
+        {% if connected %}{% include 'job_analysis.html' %}{% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-card">
+      <h3>暂时没有任务线索</h3>
+      <p>私人线索按账号隔离展示。绑定本机采集任务或使用上方实时搜索后，海外需求会显示在这里。</p>
+    </div>
+    {% endif %}
+
+  {% elif view in ('focus','feed','review') %}
+    {% if view=='review' and rows %}
+    <div class="notice-banner" style="margin-bottom:18px">
+      <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" data-select-all> 全选当前页</label>
+      <span data-selected-count>已选中 0 篇</span>
+    </div>
+    {% endif %}
+
+    {% if rows %}
+      {# 3D Spatial Poster Crate for top 4 items on 发现 news stream #}
+      {% if is_news_focus and rows|length >= 3 %}
+      <section class="spatial-stage">
+        <div class="spatial-stage-head">
+          <span class="spatial-label">● 3D POSTER CRATE · 滑动悬停体验多层 3D 景深海报架</span>
+          <span class="item-time">← 横向滑动翻牌 →</span>
+        </div>
+        <div class="spatial-floor-wrap">
+          <div class="spatial-floor" aria-hidden="true"></div>
+          <div class="crate-track">
+            {% for r in rows[:4] %}
+              {{ article_card(r, crate_tones[loop.index0 % 4], 'crate-card', '%02d'|format(loop.index)) }}
+            {% endfor %}
+          </div>
+        </div>
+      </section>
+      {% set rest_rows = rows[4:] %}
+      {% else %}
+      {% set rest_rows = rows %}
+      {% endif %}
+
+      {% if rest_rows %}
+      <div class="studio-grid {{'is-single' if is_money}}" id="studioGrid">
+        {% for r in rest_rows %}
+          {% set is_case_row = (r.notes and r.notes.markdown) or (r.focus and r.focus.proof) %}
+          {% set t = 'tone-band-lime' if (is_money or is_case_row) else card_tones[loop.index0 % card_tones|length] %}
+          {{ article_card(r, t) }}
+        {% endfor %}
+      </div>
+      {% endif %}
+    {% else %}
+    <div class="empty-card">
+      <h3>{% if is_money %}当前账号暂无收录的赚钱案例{% elif view=='review' %}暂无待审稿件{% else %}暂无已发布动态{% endif %}</h3>
+      <p>{% if is_money %}赚钱方式按读者隔离展示，仅收录获客、收费和收入均有原推证据的案例，无合格内容不补位。{% elif view=='review' %}当前所有采集版本均已完成审核发布。{% else %}可以先看看其他分类或全部动态。{% endif %}</p>
+      {% if is_money %}
+      <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap">
+        <a class="pop-btn lime" href="/?source=hn">浏览 HN 历史案例 →</a>
+        <a class="pop-btn white" href="/">返回发现</a>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if next_id %}<a class="pager-btn" href="/?view={{view}}&topic={{topic}}&before={{next_id}}&source={{source}}">加载下一页信号 →</a>{% endif %}
+
+    {% if view=='review' %}
+      {% if rows %}
+      <div class="sticky-publish-bar">
+        <span data-selected-count>已选中 0 篇</span>
+        <button class="primary" type="submit">发布选中稿件</button>
+      </div>
+      {% endif %}
+    </form>
+    {% endif %}
+
+  {% elif view=='events' %}
+    {% if rows %}
+      {% for r in rows %}
+        {% if loop.changed(r.event) %}
+          {% if not loop.first %}</div></div>{% endif %}
+          <div class="event-cluster">
+            <h3 class="event-cluster-title">{{r.event}}</h3>
+            <div class="event-timeline">
+        {% endif %}
+              <article class="card-3d feed-item tone-white timeline-node">
+                <small class="item-time">{{local(r.display_time).strftime('%Y 年 %m 月 %d 日')}} · {{r.links|length}} 篇原文</small>
+                <h2 class="item-title z-layer-1">{{r.headline}}</h2>
+                <div class="item-summary"><p>{{r.reason}}</p></div>
+                <div style="display:grid;gap:10px;margin-top:6px">
+                  {% for l in r.links %}
+                  <div class="editorial-link-row">
+                    <a class="link" target="_blank" rel="noopener noreferrer" href="{{l.url}}">{{feeds[l.source][0]}} · {{l.title}} ↗</a>
+                    {{vote(l)}}
+                  </div>
+                  {% endfor %}
+                </div>
+              </article>
+        {% if loop.last %}</div></div>{% endif %}
+      {% endfor %}
+    {% else %}
+      <div class="empty-card"><h3>暂时没有事件进展</h3><p>编辑整理同一事件的多次更新后，会按时间轴展示在这里。</p></div>
+    {% endif %}
+
+  {% else %}
+    {# Daily Edition View #}
+    {% if rows %}
+    <div class="studio-grid">
+      {% for r in rows %}
+      <article class="card-3d feed-item {{'tone-lime' if loop.index0 == 0 else ('tone-band-blue' if loop.index0 == 1 else 'tone-white')}}">
+        {% if loop.changed(r.event) %}<span class="card-ribbon z-layer-1" style="align-self:flex-start">{{r.event}}</span>{% endif %}
+        <small class="item-time">{{local(r.display_time).strftime('%Y 年 %m 月 %d 日')}} · {{r.links|length}} 篇原文</small>
+        <h2 class="item-title z-layer-2">{{r.headline}}</h2>
+        <div class="item-summary"><p>{{r.reason}}</p></div>
+        <div style="display:grid;gap:10px;margin-top:6px">
+          {% for l in r.links %}
+          <div class="editorial-link-row">
+            <a class="link" target="_blank" rel="noopener noreferrer" href="{{l.url}}">{{feeds[l.source][0]}} · {{l.title}} ↗</a>
+            {{vote(l)}}
+          </div>
+          {% endfor %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+      <div class="empty-card"><h3>当期暂时没有精选</h3><p>可以切换其他日期，或先浏览最新动态。</p></div>
+    {% endif %}
+  {% endif %}
+</main>
+
+<!-- Full-Screen Kinetic Curtain Reader Overlay (A24 × Loopsii) -->
+<div class="curtain-overlay" id="curtainOverlay" role="dialog" aria-modal="true" aria-labelledby="curtainTitle">
+  <div class="curtain-progress"><div class="curtain-progress-fill" id="curtainProgressFill"></div></div>
+  <div class="curtain-head">
+    <strong id="curtainTitle" style="font-family:var(--font-mono);font-size:13px">深度精读</strong>
+    <button type="button" class="pop-btn btn-sm" data-close-curtain>✕ 收起（ESC）</button>
+  </div>
+  <div class="curtain-scroll" id="curtainScroll">
+    <div class="curtain-container" id="curtainBody"></div>
+  </div>
+</div>
+
+<!-- Mobile Fixed Bold Bottom Tab Bar -->
+<nav class="mobile-tabbar" aria-label="底部导航">
+  <a class="tab-link {{'on' if is_news_focus}}" {% if is_news_focus %}aria-current="page" {% endif %}href="/?view=focus">
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.8"/><path d="M12.7 7.3L11.1 11.1L7.3 12.7L8.9 8.9L12.7 7.3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    <span>发现</span>
+  </a>
+  {% if 'money' in topics %}
+  <a class="tab-link is-money {{'on' if is_money}}" {% if is_money %}aria-current="page" {% endif %}href="/?topic=money">
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3" y="4.5" width="14" height="11" rx="2.3" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="10" r="2.1" stroke="currentColor" stroke-width="1.6"/></svg>
+    <span>赚钱</span>
+  </a>
+  {% endif %}
+  {% if personal %}
+  <a class="tab-link is-demand {{'on' if is_demand}}" {% if is_demand %}aria-current="page" {% endif %}href="/?topic=demand">
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="5.4" stroke="currentColor" stroke-width="1.8"/><path d="M13.2 13.2L16.7 16.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    <span>需求</span>
+  </a>
+  {% endif %}
+  <a class="tab-link {{'on' if view in ('daily','events')}}" {% if view in ('daily','events') %}aria-current="page" {% endif %}href="/?view=daily">
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3.4L11.8 7.4L16.1 7.9L12.9 10.8L13.8 15.1L10 12.9L6.2 15.1L7.1 10.8L3.9 7.9L8.2 7.4L10 3.4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    <span>精选</span>
+  </a>
+  <a class="tab-link {{'on' if view=='feed'}}" {% if view=='feed' %}aria-current="page" {% endif %}href="/?view=feed">
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 5.5H16.5M3.5 10H16.5M3.5 14.5H11.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    <span>全部</span>
+  </a>
+</nav>
 {% endblock %}

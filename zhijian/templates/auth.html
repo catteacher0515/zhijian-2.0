@@ -1,11 +1,47 @@
-{% extends "base.html" %}{% block body %}
-<main><div class="box auth">{{ logo() }}
-<h1>发现值得一试的 AI 玩法</h1><p class="meta">从推特看新工具、创意玩法和真实作品，点开标题就能读原文。</p>
-<form action="/account" method="post" class="stack">
-<label>用户名<input name="name" required minlength="2" maxlength="32" autocomplete="username" placeholder="至少 2 个字符"></label>
-<label>密码<input name="password" type="password" required minlength="8" maxlength="128" placeholder="至少 8 个字符"></label>
-{% if msg %}<p role="alert" style="color:#ab3422">{{msg}}</p>{% endif %}
-<button class="primary" name="mode" value="login">登录</button>
-<button name="mode" value="register">免费注册并进入</button>
-<small>{{'网站账号与本机账号独立' if public_site else '本机独立账号'}}，首次使用请填写用户名和新密码。</small></form></div></main>
+{% extends "base.html" %}
+{% block body %}
+<main class="auth-page">
+  <div class="auth-shell">
+    <section class="auth-showcase">
+      <div>
+        {{ logo() }}
+        <h1>把注意力留给 <span class="lime-hl">AI 玩法</span> 与真钱机会</h1>
+        <p class="auth-lead">去噪后的推特一手实测、经过原推核验的 1300 字商业案例拆解，以及按需评估交付边界的海外需求雷达。</p>
+        <div class="auth-stickers">
+          <span class="sticker st-lime">✦ AIHOT 实测流</span>
+          <span class="sticker st-obsidian">$ 商业案例拆解</span>
+          <span class="sticker st-white">⚡ Upwork MCP</span>
+        </div>
+      </div>
+      <small style="font-family:var(--font-mono);font-size:12px;opacity:.82">LOCAL-FIRST · PRIVATE ISOLATION</small>
+    </section>
+
+    <section class="auth-panel">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+        <h2 style="margin:0">进入知涧</h2>
+        {{ theme_toggle() }}
+      </div>
+      <p class="auth-sub">输入已有账号登录，或直接创建本机阅读账号。</p>
+      <form action="/account" method="post" class="auth-form">
+        <label class="auth-field">
+          <span>用户名</span>
+          <input name="name" required minlength="2" maxlength="32" autocomplete="username" placeholder="2–32 个字符">
+        </label>
+        <label class="auth-field">
+          <span>密码</span>
+          <div class="pw-wrap">
+            <input name="password" type="password" required minlength="8" maxlength="128" autocomplete="current-password" placeholder="至少 8 个字符">
+            <button type="button" class="pw-toggle" aria-label="切换可见性" aria-pressed="false">显示</button>
+          </div>
+        </label>
+        {% if msg %}<p class="alert-banner" role="alert">{{msg}}</p>{% endif %}
+        <div class="auth-actions">
+          <button class="primary" name="mode" value="login">登录</button>
+          <button class="btn-secondary" name="mode" value="register">免费注册并进入</button>
+        </div>
+        <p class="auth-foot">{{'网站账号与本机账号独立' if public_site else '本机独立账号'}}，首次使用填写用户名和新密码即可注册。</p>
+      </form>
+    </section>
+  </div>
+</main>
 {% endblock %}

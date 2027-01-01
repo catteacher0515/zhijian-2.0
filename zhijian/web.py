@@ -7,6 +7,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import text
 from starlette.middleware.sessions import SessionMiddleware
@@ -36,6 +37,7 @@ app.add_middleware(
     allowed_hosts=["zhijianhub.cn"] if PUBLIC else ["localhost", "127.0.0.1"],
 )
 templates = Jinja2Templates(directory=ROOT / "zhijian/templates")
+app.mount("/static", StaticFiles(directory=ROOT / "zhijian/static"), name="static")
 tz = ZoneInfo("Asia/Taipei")
 ph = PasswordHasher()
 templates.env.globals.update(

@@ -1,24 +1,43 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f4f4f1">
 <title>{{'知涧阅读笔记' if public_site else '知涧 · 每日技术动态'}}</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f8f9f6;color:#192d2b;font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
-a{color:inherit;text-decoration:none}a:hover,.link{color:#007c64}header{border-bottom:1px solid #dde4df;background:#fff}
-.bar,main{max-width:1120px;margin:auto;padding:0 32px}.bar,.brand,nav,.line{display:flex;align-items:center;gap:20px}.bar{height:78px;justify-content:space-between}
-.brand{gap:10px;font-size:22px;letter-spacing:1px;font-weight:700}.brand svg{width:38px}
-nav{gap:30px;height:100%}nav a{display:grid;place-content:center;border-bottom:3px solid transparent;height:100%;padding-top:3px;font-weight:500}
-nav a.on{border-color:#127964;color:#076454}button,input,select{font:inherit;color:inherit;border:1px solid #d5ded8;border-radius:8px;padding:9px 12px;background:white}
-button{cursor:pointer}button:hover{border-color:#137e65}.primary{background:#106653;color:white;border:none;font-weight:600}.quiet{border:0;padding:0;background:none;color:#61716c}
-main{padding-top:42px;padding-bottom:80px}h1,h2,h3,p{margin:0}h1{font-size:32px;letter-spacing:-1px}h2{font-size:20px;line-height:1.4}small,.meta{font-size:13px;color:#65756f}.line{justify-content:space-between;gap:10px}
-.box{border:1px solid #dde4df;background:white;border-radius:14px;overflow:hidden}
-.layout{display:grid;grid-template-columns:minmax(0,1fr) 264px;align-items:start;gap:32px;margin-top:25px}
-article{padding:23px 25px;border-bottom:1px solid #e6ebe6;overflow-wrap:anywhere}article:last-child{border:0}article:hover{background:#fcfdfb}
-article h2{margin:8px 0 6px}article p{color:#50615c;font-size:14px}.tag{font-size:13px;font-weight:600;color:#176a57}
-.tag.github{color:#514c9c}.tag.hf{color:#955d10}.tag:before{content:"";display:inline-block;width:8px;height:8px;background:currentColor;border-radius:50%;margin-right:7px}
-.panel{padding:21px}.panel a{padding:12px 11px;border-radius:8px;margin:4px -8px}.panel a.on{background:#e8f4ec;color:#00634e}.panel hr{border:0;border-top:1px solid #e1e9e4;margin:17px 0}
-.auth{max-width:430px;margin:6vh auto;padding:34px}.auth h1{margin:23px 0 6px}.stack{display:grid;gap:13px;margin-top:22px}.stack input{width:100%}.stack label{font-size:14px}.stack label input{margin-top:5px}
-.event{margin:26px 0 10px}.event:first-child{margin-top:0}.num{font-variant-numeric:tabular-nums;font-size:13px}.more{display:block;margin-top:20px;padding:13px;text-align:center}
-@media(max-width:780px){.layout{display:flex;flex-direction:column-reverse;gap:16px;margin-top:16px}.layout>*{width:100%}.bar,main{padding-left:16px;padding-right:16px}.bar{flex-wrap:wrap;height:auto;padding-top:15px;gap:10px}nav{order:3;height:46px;gap:20px;width:100%;font-size:14px}.panel{padding:6px;display:flex;flex-wrap:wrap;gap:2px}.panel .tag,.panel a{font-size:12px}.panel .tag:before{display:none}.panel a{flex:none;margin:0;padding:5px}.panel a span.num,.desk{display:none}.auth{padding:23px}article{padding:17px}h2{font-size:18px}h1{font-size:26px}main{padding-top:24px}.brand{font-size:20px}}
-</style>
+<script>try{var t=localStorage.getItem('zhijian-theme');if(t==='dark')t='dark-amber';if(t&&t.indexOf('dark-')===0)document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<link rel="stylesheet" href="/static/app.css?v=8">
+</head>
 <body>
-{% macro logo() %}<a class="brand" href="/"><svg viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="12" fill="#106653"/><path d="M7 25Q12 17 19 23T33 19M7 31Q13 24 20 29T33 25M10 18L16 9L22 16L26 11L31 16" stroke="#d4f6d5" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.4"/></svg>知涧</a>{% endmacro %}
-{% block body %}{% endblock %}{% if public_site %}<footer style="text-align:center;padding:28px;color:#52665e;font-size:14px">知涧阅读笔记 · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">冀ICP备2026042324号-5</a></footer>{% endif %}</body></html>
+{% macro logo() -%}
+<a class="brand" href="/">
+  <span class="brand-cube" aria-hidden="true">涧</span>
+  <span>知涧</span>
+</a>
+{%- endmacro %}
+{% macro scribble() -%}
+<svg class="scribble" viewBox="0 0 110 44" preserveAspectRatio="none" aria-hidden="true"><path d="M12,35 C3,28 5,9 26,6 C54,2 96,4 104,19 C109,31 92,40 58,40 C28,40 8,36 16,24"/></svg>
+{%- endmacro %}
+{% macro theme_toggle() -%}
+<details class="theme-picker">
+  <summary class="theme-btn" aria-label="切换主题配色" title="切换浅色与 5 套深色配色">
+    <svg class="icon-sun" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="4" stroke="currentColor" stroke-width="1.7"/><path d="M10 2.5V4.2M10 15.8V17.5M2.5 10H4.2M15.8 10H17.5M4.7 4.7L5.9 5.9M14.1 14.1L15.3 15.3M15.3 4.7L14.1 5.9M5.9 14.1L4.7 15.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <svg class="icon-moon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M15.8 12.6A6.5 6.5 0 0 1 7.4 4.2a6.5 6.5 0 1 0 8.4 8.4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+    <span class="theme-label" data-theme-label>主题</span>
+  </summary>
+  <div class="theme-menu" role="menu" aria-label="选择界面配色">
+    <button type="button" class="theme-opt" data-set-theme="light"><span class="sw-dot" style="background:linear-gradient(135deg,#c8f24b 50%,#1e4bff 50%)"></span><span>浅色 · 潮玩纸面</span></button>
+    <div class="theme-sep">5 套护眼深色配色</div>
+    <button type="button" class="theme-opt" data-set-theme="dark-amber"><span class="sw-dot" style="background:linear-gradient(135deg,#1d1a17 50%,#e6a145 50%)"></span><span>1 · 暖炭黑 × 琥珀金</span></button>
+    <button type="button" class="theme-opt" data-set-theme="dark-coral"><span class="sw-dot" style="background:linear-gradient(135deg,#16161c 50%,#ff5c5c 50%)"></span><span>2 · 暗夜黑 × 珊瑚红</span></button>
+    <button type="button" class="theme-opt" data-set-theme="dark-indigo"><span class="sw-dot" style="background:linear-gradient(135deg,#131520 50%,#7285ff 50%)"></span><span>3 · 深邃靛黑 × 雾靛蓝</span></button>
+    <button type="button" class="theme-opt" data-set-theme="dark-emerald"><span class="sw-dot" style="background:linear-gradient(135deg,#181b1f 50%,#3ecf8e 50%)"></span><span>4 · 石墨黑 × 翡翠薄荷</span></button>
+    <button type="button" class="theme-opt" data-set-theme="dark-mono"><span class="sw-dot" style="background:linear-gradient(135deg,#141414 50%,#ededed 50%)"></span><span>5 · 纯净黑白灰</span></button>
+  </div>
+</details>
+{%- endmacro %}
+{% block body %}{% endblock %}
+{% if public_site %}<footer class="site-footer">知涧阅读笔记 · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">冀ICP备2026042324号-5</a></footer>{% endif %}
+<script src="/static/app.js?v=8" defer></script>
+</body>
+</html>
